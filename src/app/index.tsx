@@ -90,18 +90,18 @@ function HubView({ hubUrl }: { hubUrl: string }) {
         </Screen>
       ) : null}
       <WebView
-        ref={(r: unknown) => {
+        ref={(r: unknown): void => {
           web.current = r as { goBack(): void; reload(): void } | null;
         }}
         style={failed ? hidden : full}
         source={{ uri: hubUrl }}
         originWhitelist={[origin]}
         onShouldStartLoadWithRequest={allow}
-        onNavigationStateChange={(s: WebViewNavigation) => {
+        onNavigationStateChange={(s: WebViewNavigation): void => {
           canGoBack.current = s.canGoBack;
         }}
-        onError={() => setFailed(true)}
-        onHttpError={(e: WebViewHttpErrorEvent) => {
+        onError={(): void => setFailed(true)}
+        onHttpError={(e: WebViewHttpErrorEvent): void => {
           if (e.nativeEvent.statusCode >= 500) setFailed(true);
         }}
         setSupportMultipleWindows={false}
