@@ -20,7 +20,11 @@ export class HubError extends Error {
   }
   /** The hub no longer knows this phone (revoked or removed). */
   get revoked() {
-    return this.status === 401 || this.status === 403;
+    return this.status === 401;
+  }
+  /** Allowed in, but not for this (e.g. a kid's phone changing places). */
+  get forbidden() {
+    return this.status === 403;
   }
 }
 

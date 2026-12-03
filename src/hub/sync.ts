@@ -77,7 +77,19 @@ export async function syncPlaces(): Promise<void> {
   try {
     const remote = await getPlaces(conn.hubUrl, token);
     const merged = mergePlaces(useApp.getState().places, remote, Date.now());
-    const saved = await putPlaces(conn.hubUrl, token, merged);
+    let saved: typeof remote;
+    try {
+      saved = await putPlaces(conn.hubUrl, token, merged);
+    } catch (e) {
+      // Only parents' phones may change places: take the hub's list and drop local edits.
+      if (!(e instanceof HubError && e.forbidden)) throw e;
+      useApp.getState().patch({
+        places: remote,
+        placesSyncedAt: Date.now(),
+        lastError: 'Only a parent can change places. Showing the family list.',
+      });
+      return;
+    }
     useApp.getState().update((s) => ({
       // Edits made while this ran are kept.
       places: mergePlaces(s.places, saved, Date.now()),

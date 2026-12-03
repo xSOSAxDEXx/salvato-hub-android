@@ -113,7 +113,7 @@ Household-wide, shared by every phone and by OwnTracks.
 ```
 
 - `GET /api/location/places` → `{ "places": [...] }`
-- `PUT /api/location/places` with `{ "places": [...] }`: the hub merges by
+- `PUT /api/location/places` with `{ "places": [...] }` (a parent's or the admin's phone only; others get 403): the hub merges by
   `id`, keeping the copy with the newer `updatedAt`, and answers with the
   full merged list. Radius 100–2000 m, name ≤ 40 chars, ≤ 20 places.
   Removed places stay as `deleted: true` for 30 days so every phone hears.
