@@ -20,12 +20,16 @@ Needs Tailscale on the phone, signed in to the same tailnet as the hub.
 1. On the hub: Settings → Devices → **Pair a phone**, pick the person.
 2. In the app: **Connect**, enter the hub address and the code.
 
+The app then opens the hub. The first time, the hub treats the app as a new
+device: approve it from the admin phone (Settings → People & access), then sign
+in with your PIN, like any phone.
+
 ## 4. Turn on arrive and leave
 
 1. **Places** → **Add a place**: Home first. Paste coordinates from Google
    Maps (long-press the spot, tap the numbers to copy) or stand there and
    tap **Use where I am now**. 150 m suits a house; 250 m+ for work.
-2. Back on the home screen, turn on **Ping the hub when I arrive or leave**.
+2. Tap **📍** at the top of the hub screen, then turn on **Ping the hub when I arrive or leave**.
 3. Android asks for location: choose **While using the app**, then on the
    next page **Allow all the time**. Without "all the time", Android won't
    tell the app about arrivals with the app closed.

@@ -20,10 +20,10 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: c.background },
         }}>
         <Stack.Screen name="index" options={{ title: 'Salvato Hub' }} />
+        <Stack.Screen name="location" options={{ title: 'Location and places' }} />
         <Stack.Screen name="places" options={{ title: 'Places' }} />
         <Stack.Screen name="place" options={{ title: 'Place', presentation: 'modal' }} />
         <Stack.Screen name="connect" options={{ title: 'Connect to the hub' }} />
-        <Stack.Screen name="hub" options={{ title: 'Hub' }} />
       </Stack>
     </SafeAreaProvider>
   );

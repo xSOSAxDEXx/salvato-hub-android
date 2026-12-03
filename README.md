@@ -1,6 +1,8 @@
 # Salvato Hub (Android)
 
-Companion app for the Salvato Home Hub:
+The Salvato Home Hub on your phone. It opens straight into the full hub
+(Today, House, Calendar, Meals, Bills, Money, Photos, Chat), served by the hub
+on the OptiPlex, and adds what a browser can't do well:
 
 - **Arrive and leave**: places (Home, Work, Gym) are circles registered with
   Android. Arriving or leaving one pings the hub, even with the app closed.
@@ -9,7 +11,8 @@ Companion app for the Salvato Home Hub:
   "Share my location now" sends a fresh one. The hub keeps only the latest.
 - **Places by coordinates**: paste from Google Maps or use where you are,
   with a 100 m – 1 km radius.
-- **The hub itself**, in a screen inside the app.
+- **The whole hub**: the app's main screen. Android back steps back through
+  hub pages; photo uploads and barcode scans can use the camera.
 - **Works offline**: pings queue on the phone (up to 2 weeks) and send in
   order once the hub answers.
 
