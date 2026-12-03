@@ -88,11 +88,13 @@ What the hub does with them:
    - `exit`: held **3 minutes**; dropped (with the matching `enter`) if
      the same person re-enters the same place within that time. GPS at a
      circle's edge flaps; the hub is always on, so it does the waiting.
-4. **Log**: arrive/leave times kept 90 days, then deleted.
+4. **Log**: arrive/leave times kept 30 days, then deleted.
 
-Who sees what: everyone in the household sees place-level presence
-("Home", "Away"); exact coordinates and the log are for admin and parents.
-Kids and viewers don't see coordinates.
+Who sees what (household decision, 2026-12-03): each person opts in on
+their own phone and can pause. Adults' place-level presence ("Home",
+"Away since 3:10 PM") is visible to the household. Kids' presence and
+locations are visible to parents and the admin only. Exact coordinates
+and the log are for parents and the admin.
 
 ## Places
 
