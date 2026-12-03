@@ -1,0 +1,95 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+import { EMPTY_GEO_STATE, type GeoState, type Ping } from '@/core/engine';
+import type { Place } from '@/core/places';
+
+/** A GPS reading. Only the latest is kept on the phone: no location history. */
+export type Fix = { latitude: number; longitude: number; accuracy?: number; at: number };
+
+export type Connection = {
+  hubUrl: string;
+  deviceId: string;
+  /** Who this phone belongs to in the hub (e.g. "Alex"). */
+  person: string;
+  deviceName: string;
+};
+
+type Data = {
+  connection: Connection | null;
+  places: Place[];
+  tracking: boolean;
+  geo: GeoState;
+  /** What's registered with Android, so it isn't redone on every start. */
+  registeredKey: string | null;
+  outbox: Ping[];
+  failures: number;
+  nextTryAt: number;
+  lastSentAt: number | null;
+  lastError: string | null;
+  lastFix: Fix | null;
+  placesSyncedAt: number | null;
+};
+
+type Actions = {
+  patch: (p: Partial<Data>) => void;
+  /** Applies a change worked out from the latest state (safe across awaits). */
+  update: (fn: (s: Data) => Partial<Data>) => void;
+};
+
+export const INITIAL: Data = {
+  connection: null,
+  places: [],
+  tracking: false,
+  geo: EMPTY_GEO_STATE,
+  registeredKey: null,
+  outbox: [],
+  failures: 0,
+  nextTryAt: 0,
+  lastSentAt: null,
+  lastError: null,
+  lastFix: null,
+  placesSyncedAt: null,
+};
+
+/**
+ * Everything the app keeps, on this phone only. The device token is not
+ * here: it lives in the Android Keystore (hub/token.ts).
+ */
+export const useApp = create<Data & Actions>()(
+  persist(
+    (set) => ({
+      ...INITIAL,
+      patch: (p) => set(p),
+      update: (fn) => set((s) => fn(s)),
+    }),
+    {
+      name: 'salvato-hub',
+      version: 1,
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: ({ patch: _p, update: _u, ...data }) => data,
+    },
+  ),
+);
+
+type Persisted = {
+  persist: { hasHydrated: () => boolean; onFinishHydration: (fn: () => void) => () => void };
+};
+
+/**
+ * The background task can run before saved data has loaded. Waits for that
+ * load (rather than starting a second one that could undo our change).
+ */
+export function loaded(store: Persisted = useApp): Promise<void> {
+  if (store.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = store.persist.onFinishHydration(() => {
+      stop();
+      resolve();
+    });
+  });
+}
+
+/** Places not removed. */
+export const livePlaces = (places: Place[]) => places.filter((p) => !p.deleted);

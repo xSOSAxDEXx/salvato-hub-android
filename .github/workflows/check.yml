@@ -1,0 +1,45 @@
+# Typecheck, lint, formatting and tests on every push to main and every
+# pull request. Builds nothing, so it's quick. The APK build is manual
+# (android-preview.yml).
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # No lockfile is committed yet (the repo was set up without network
+      # access); `npm install` resolves from package.json and `expo install
+      # --check` fails the run if any version doesn't suit the Expo SDK.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Versions match the Expo SDK
+        run: npx expo install --check
+
+      - name: Typecheck, lint and test
+        run: npm run check
+
+      - name: Keep the lockfile for the next commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-lock
+          path: package-lock.json

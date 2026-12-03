@@ -1,0 +1,96 @@
+import { applyEvent, insideFromFix, type GeoEvent, type Ping } from '@/core/engine';
+import { enqueue } from '@/core/outbox';
+import { newId, placesAt } from '@/core/places';
+import { flushOutbox } from '@/hub/sync';
+import { livePlaces, loaded, useApp, type Fix } from '@/store/app';
+
+import { currentFix, recentFix } from './native';
+
+/** Events are handled one after another, so a quick leave-then-return stays in order. */
+let queue: Promise<void> = Promise.resolve();
+
+/** Handles one arrive/leave from Android: works out the ping, queues it, sends it. */
+export function handleGeoEvent(event: GeoEvent): Promise<void> {
+  queue = queue.then(() => handleOne(event)).catch(() => {});
+  return queue;
+}
+
+async function handleOne(event: GeoEvent): Promise<void> {
+  await loaded();
+  const s = useApp.getState();
+  if (!s.tracking) return;
+  const places = livePlaces(s.places);
+  const result = applyEvent(
+    s.geo,
+    event,
+    places.map((p) => p.id),
+  );
+  s.patch({ geo: result.state });
+  if (!result.ping) return;
+  const fix = await recentFix();
+  const placeName = places.find((p) => p.id === result.ping!.placeId)?.name ?? '';
+  queuePing({ ...result.ping, placeName }, fix);
+  await flushOutbox();
+}
+
+function queuePing(ping: Omit<Ping, 'id'>, fix: Fix | null) {
+  const full: Ping = {
+    ...ping,
+    id: newId('g'),
+    ...(fix ? { latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy } : {}),
+  };
+  useApp.getState().update((s) => ({
+    outbox: enqueue(s.outbox, full, Date.now()),
+    ...(fix && (!s.lastFix || fix.at >= s.lastFix.at) ? { lastFix: fix } : {}),
+  }));
+}
+
+/**
+ * "Share my location now": a fresh fix, sent as a "here" ping (the hub
+ * saves it as your last known location). Also corrects which places
+ * we're inside, in case Android missed something.
+ */
+export async function shareHere(): Promise<Fix> {
+  await loaded();
+  const fix = await currentFix();
+  const places = livePlaces(useApp.getState().places);
+  const here = placesAt(fix, places);
+  useApp.getState().update((s) => ({
+    geo: s.tracking
+      ? insideFromFix(
+          s.geo,
+          here.map((p) => p.id),
+          fix.at,
+        )
+      : s.geo,
+  }));
+  queuePing(
+    {
+      kind: 'here',
+      placeId: here[0]?.id ?? '',
+      placeName: here[0]?.name ?? '',
+      at: fix.at,
+    },
+    fix,
+  );
+  await flushOutbox(true);
+  return fix;
+}
+
+/**
+ * Turning tracking on: start from where we actually are, so the first
+ * departure counts and Android's catch-up arrivals aren't announced.
+ */
+export async function primeFromFix(): Promise<void> {
+  const fix = await currentFix().catch(() => null);
+  if (!fix) return;
+  const places = livePlaces(useApp.getState().places);
+  useApp.getState().update((s) => ({
+    geo: insideFromFix(
+      s.geo,
+      placesAt(fix, places).map((p) => p.id),
+      fix.at,
+    ),
+    lastFix: fix,
+  }));
+}

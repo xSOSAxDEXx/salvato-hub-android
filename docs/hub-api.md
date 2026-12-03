@@ -1,0 +1,133 @@
+# Hub location API (contract)
+
+What the Salvato Hub server provides for this app and for OwnTracks.
+The app is built to this; the hub side (`salvato-home-hub`) is built to
+match. Change both together.
+
+All endpoints are under `/api/location/`, are reached over HTTPS through
+Tailscale (`https://<hub>.<tailnet>.ts.net`), and require the hub's
+`X-Hub: 1` header. **The hub's host-name check must accept the Tailscale
+name** (read from `data\tailscale-url.txt`), or every call is refused.
+
+## Devices and tokens
+
+- A parent or the admin opens **Settings → Devices → Pair a phone**, picks
+  the person, and gets an 8-character code (A–Z, 0–9). The code works
+  **once**, for **10 minutes**, and is stored hashed.
+- Pairing returns a **device token**: 32 random bytes, base64url. The hub
+  stores only its SHA-256 hash, with the person, device name, platform,
+  app version, created and last-seen times.
+- The token is good for `/api/location/*` only. It is **not** a sign-in to
+  the main hub app (the in-app hub screen signs in the normal way).
+- Revoking a device on the Devices page makes its next call answer 401;
+  the app then forgets the token and asks to pair again.
+- Pair attempts are rate-limited (5 per minute per address; a code is
+  burned after 5 wrong tries).
+
+### `POST /api/location/pair`
+
+```json
+{
+  "code": "AB12CD34",
+  "deviceName": "Galaxy Z Fold7",
+  "platform": "android",
+  "app": "salvato-hub-android",
+  "version": "0.1.0"
+}
+```
+
+→ `200 { "deviceId": "dev_…", "token": "…", "person": "Alex" }`
+→ `400/401 { "error": "That code is wrong or expired." }`
+
+### `DELETE /api/location/device`
+
+Bearer token. The hub forgets this device. → `204`
+
+## Pings
+
+### `POST /api/location/pings`
+
+Bearer token. Up to 50 pings, oldest first:
+
+```json
+{
+  "pings": [
+    {
+      "id": "g_k3j9x0a1b2c3",
+      "kind": "enter",
+      "placeId": "p_…",
+      "placeName": "Home",
+      "at": 1764777600000,
+      "latitude": 43.1,
+      "longitude": -71.2,
+      "accuracy": 12,
+      "sync": true
+    }
+  ]
+}
+```
+
+- `kind`: `enter`, `exit`, or `here` (a "share my location now"; `placeId`
+  may be empty).
+- `id` is unique per ping; a repeat is accepted and ignored (the phone
+  retries after network failures).
+- `sync: true`: Android catching up on where the phone already is (just
+  after the places were registered). Update presence, **don't announce**.
+- Coordinates are optional (no recent fix).
+
+→ `200 { "accepted": ["g_…", …] }`. A 2xx settles the whole batch; drop
+malformed pings rather than failing the request.
+
+What the hub does with them:
+
+1. **Last known location** per person: the newest ping with coordinates
+   (lat, lon, accuracy, time). Only the latest is kept.
+2. **Presence** per person: which place they're at (or "away since …").
+3. **Announcements** in the family feed:
+   - `enter` (not `sync`): "Alex arrived at Home" right away.
+   - `exit`: held **3 minutes**; dropped (with the matching `enter`) if
+     the same person re-enters the same place within that time. GPS at a
+     circle's edge flaps; the hub is always on, so it does the waiting.
+4. **Log**: arrive/leave times kept 90 days, then deleted.
+
+Who sees what: everyone in the household sees place-level presence
+("Home", "Away"); exact coordinates and the log are for admin and parents.
+Kids and viewers don't see coordinates.
+
+## Places
+
+Household-wide, shared by every phone and by OwnTracks.
+
+```json
+{
+  "id": "p_…",
+  "name": "Home",
+  "latitude": 43.1,
+  "longitude": -71.2,
+  "radiusMeters": 150,
+  "updatedAt": 1764777600000,
+  "deleted": false
+}
+```
+
+- `GET /api/location/places` → `{ "places": [...] }`
+- `PUT /api/location/places` with `{ "places": [...] }`: the hub merges by
+  `id`, keeping the copy with the newer `updatedAt`, and answers with the
+  full merged list. Radius 100–2000 m, name ≤ 40 chars, ≤ 20 places.
+  Removed places stay as `deleted: true` for 30 days so every phone hears.
+
+## OwnTracks (iPhone)
+
+An iPhone uses the free OwnTracks app in **HTTP** mode:
+
+- URL: `https://<hub>.<tailnet>.ts.net/api/location/owntracks`
+- Authentication: on; username = the person's name, password = a device
+  token made on the Devices page with **Pair OwnTracks** (shown once).
+- Mode: Significant changes (good battery).
+- OwnTracks can't send `X-Hub`; this one endpoint is exempt and accepts
+  only HTTP Basic with a valid OwnTracks token.
+- `_type: "location"` → a `here` ping; `_type: "transition"` with
+  `event: "enter" | "leave"` and `desc` (the region name) → `enter`/`exit`
+  for the place with that name. Answer `[]`.
+- `GET /api/location/owntracks/waypoints.otrw` (same auth): the places as
+  an OwnTracks waypoints file, to import under Regions.

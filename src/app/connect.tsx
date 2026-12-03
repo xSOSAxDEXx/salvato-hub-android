@@ -1,0 +1,117 @@
+import * as Device from 'expo-device';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert } from 'react-native';
+
+import { checkHubUrl, normalizePairCode } from '@/core/hubUrl';
+import { HubError, pair, unpair } from '@/hub/api';
+import { disconnectLocally, flushOutbox, syncPlaces } from '@/hub/sync';
+import { getToken, setToken } from '@/hub/token';
+import { useApp } from '@/store/app';
+import { Body, Button, Card, Field, Screen } from '@/ui/kit';
+
+export default function Connect() {
+  const connection = useApp((s) => s.connection);
+  const [url, setUrl] = useState(connection?.hubUrl ?? '');
+  const [code, setCode] = useState('');
+  const [deviceName, setDeviceName] = useState(
+    connection?.deviceName ?? Device.modelName ?? 'Android phone',
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const connect = async () => {
+    setProblem(null);
+    const u = checkHubUrl(url);
+    if (!u.ok) return setProblem(u.problem);
+    const c = normalizePairCode(code);
+    if (!c) return setProblem('The pairing code is 8 letters and numbers.');
+    const name = deviceName.trim().slice(0, 40) || 'Android phone';
+    setBusy(true);
+    try {
+      const r = await pair(u.url, c, name);
+      if (!r?.token || !r.deviceId) throw new HubError('The hub gave an unexpected answer.', 0);
+      await setToken(r.token);
+      useApp.getState().patch({
+        connection: { hubUrl: u.url, deviceId: r.deviceId, person: r.person, deviceName: name },
+        lastError: null,
+        failures: 0,
+        nextTryAt: 0,
+      });
+      void syncPlaces().then(() => flushOutbox(true));
+      router.back();
+    } catch (e) {
+      setProblem(e instanceof HubError ? e.message : 'Pairing failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disconnect = () =>
+    Alert.alert(
+      'Disconnect from the hub?',
+      'The hub forgets this phone. You can pair again later.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Disconnect',
+          style: 'destructive',
+          onPress: async () => {
+            const token = await getToken().catch(() => null);
+            if (connection && token) await unpair(connection.hubUrl, token).catch(() => {});
+            await disconnectLocally();
+            router.back();
+          },
+        },
+      ],
+    );
+
+  if (connection) {
+    return (
+      <Screen>
+        <Card title="Connected">
+          <Body>
+            {connection.person} · {connection.deviceName}
+          </Body>
+          <Body muted>{connection.hubUrl}</Body>
+        </Card>
+        <Button label="Disconnect" kind="danger" onPress={disconnect} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Body>
+        On the hub, open Settings → Devices → Pair a phone. It shows the address and a code that
+        works once, for 10 minutes. Tailscale must be on on this phone.
+      </Body>
+      <Field
+        label="Hub address"
+        value={url}
+        onChangeText={setUrl}
+        placeholder="salvato-hub.your-tailnet.ts.net"
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+      />
+      <Field
+        label="Pairing code"
+        value={code}
+        onChangeText={setCode}
+        placeholder="AB12-CD34"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={9}
+      />
+      <Field
+        label="This phone's name"
+        value={deviceName}
+        onChangeText={setDeviceName}
+        maxLength={40}
+      />
+      {problem ? <Body tone="danger">{problem}</Body> : null}
+      <Button label="Connect" busy={busy} onPress={() => void connect()} />
+    </Screen>
+  );
+}

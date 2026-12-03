@@ -1,0 +1,214 @@
+import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
+import { checkHubUrl, normalizePairCode } from '../hubUrl';
+import { acknowledge, enqueue, MAX_AGE_MS, MAX_OUTBOX, nextBatch, retryDelayMs } from '../outbox';
+import {
+  clampRadius,
+  distanceMeters,
+  distanceText,
+  mergePlaces,
+  newId,
+  parseCoordinates,
+  placeProblem,
+  placesAt,
+  type Place,
+} from '../places';
+
+const T0 = Date.UTC(2026, 11, 3, 15, 0);
+const place = (id: string, over: Partial<Place> = {}): Place => ({
+  id,
+  name: id,
+  latitude: 43.0,
+  longitude: -71.0,
+  radiusMeters: 150,
+  updatedAt: T0,
+  ...over,
+});
+
+describe('engine', () => {
+  const ids = ['home', 'work'];
+
+  it('sends an arrival, then ignores a repeat while inside', () => {
+    const a = applyEvent(EMPTY_GEO_STATE, { kind: 'enter', placeId: 'home', at: T0 }, ids);
+    expect(a.ping).toEqual({ kind: 'enter', placeId: 'home', at: T0 });
+    const b = applyEvent(a.state, { kind: 'enter', placeId: 'home', at: T0 + 5000 }, ids);
+    expect(b.ping).toBeNull();
+    expect(b.state).toBe(a.state);
+  });
+
+  it('marks arrivals just after registering as sync', () => {
+    const s = { ...EMPTY_GEO_STATE, registeredAt: T0 };
+    const a = applyEvent(s, { kind: 'enter', placeId: 'home', at: T0 + 2000 }, ids);
+    expect(a.ping?.sync).toBe(true);
+    const late = applyEvent(
+      s,
+      { kind: 'enter', placeId: 'work', at: T0 + SYNC_WINDOW_MS + 1 },
+      ids,
+    );
+    expect(late.ping?.sync).toBeUndefined();
+  });
+
+  it('only sends a departure from a place we were in', () => {
+    const none = applyEvent(EMPTY_GEO_STATE, { kind: 'exit', placeId: 'home', at: T0 }, ids);
+    expect(none.ping).toBeNull();
+    const inHome = { ...EMPTY_GEO_STATE, inside: { home: T0 - 1000 } };
+    const left = applyEvent(inHome, { kind: 'exit', placeId: 'home', at: T0 }, ids);
+    expect(left.ping).toEqual({ kind: 'exit', placeId: 'home', at: T0 });
+    expect(left.state.inside).toEqual({});
+  });
+
+  it('forgets removed places without pinging', () => {
+    const s = { ...EMPTY_GEO_STATE, inside: { gone: T0 } };
+    const r = applyEvent(s, { kind: 'exit', placeId: 'gone', at: T0 + 1 }, ids);
+    expect(r.ping).toBeNull();
+    expect(r.state.inside).toEqual({});
+    expect(pruneInside({ ...s, inside: { gone: 1, home: 2 } }, ids).inside).toEqual({ home: 2 });
+    const same = { ...s, inside: { home: 2 } };
+    expect(pruneInside(same, ids)).toBe(same);
+  });
+
+  it('sets inside from a fix, keeping known arrival times', () => {
+    const s = { ...EMPTY_GEO_STATE, inside: { home: 5, work: 6 } };
+    expect(insideFromFix(s, ['home'], 99).inside).toEqual({ home: 5 });
+    expect(insideFromFix(s, ['home', 'gym'], 99).inside).toEqual({ home: 5, gym: 99 });
+  });
+});
+
+describe('places', () => {
+  it('parses pasted coordinates', () => {
+    expect(parseCoordinates('43.123456, -71.234567')).toEqual({
+      latitude: 43.123456,
+      longitude: -71.234567,
+    });
+    expect(parseCoordinates('(43.1, -71.2)')).toEqual({ latitude: 43.1, longitude: -71.2 });
+    expect(parseCoordinates('43.1 -71.2')).toEqual({ latitude: 43.1, longitude: -71.2 });
+    expect(parseCoordinates('43.1° N, 71.2° W')).toEqual({ latitude: 43.1, longitude: -71.2 });
+    expect(parseCoordinates('43.12345678,-71.1')).toEqual({
+      latitude: 43.123457,
+      longitude: -71.1,
+    });
+    expect(parseCoordinates('0, 0')).toBeNull();
+    expect(parseCoordinates('95, 10')).toBeNull();
+    expect(parseCoordinates('home')).toBeNull();
+    expect(parseCoordinates('')).toBeNull();
+  });
+
+  it('measures distance', () => {
+    // One degree of latitude is about 111.2 km.
+    const d = distanceMeters({ latitude: 43, longitude: -71 }, { latitude: 44, longitude: -71 });
+    expect(d).toBeGreaterThan(111_000);
+    expect(d).toBeLessThan(111_400);
+    expect(distanceText(84)).toBe('80 m');
+    expect(distanceText(1440)).toBe('1.4 km');
+    expect(distanceText(23_400)).toBe('23 km');
+  });
+
+  it('checks a place before saving', () => {
+    const others = [place('a', { name: 'Home' })];
+    const ok = { name: 'Gym', latitude: 43, longitude: -71, radiusMeters: 150 };
+    expect(placeProblem(ok, others)).toBeNull();
+    expect(placeProblem({ ...ok, name: ' ' }, others)).toMatch(/name/);
+    expect(placeProblem({ ...ok, name: 'home' }, others)).toMatch(/already/);
+    expect(placeProblem({ ...ok, name: 'Home' }, others, 'a')).toBeNull();
+    expect(placeProblem({ ...ok, latitude: 91 }, others)).toMatch(/coordinates/);
+    expect(placeProblem({ ...ok, radiusMeters: 50 }, others)).toMatch(/Radius/);
+    expect(
+      placeProblem({ ...ok, name: 'Home' }, [place('a', { name: 'Home', deleted: true })]),
+    ).toBeNull();
+  });
+
+  it('clamps the radius', () => {
+    expect(clampRadius(20)).toBe(100);
+    expect(clampRadius(5000)).toBe(2000);
+    expect(clampRadius(Number.NaN)).toBe(100);
+    expect(clampRadius(249.6)).toBe(250);
+  });
+
+  it('makes ids', () => {
+    expect(newId('p', () => 0.5)).toBe('p_iiiiiiiiiiii');
+    expect(newId()).toMatch(/^p_[a-z0-9]{12}$/);
+  });
+
+  it('merges by newest edit and drops old removals', () => {
+    const local = [place('a', { name: 'Home', updatedAt: T0 + 10 }), place('b', { updatedAt: T0 })];
+    const remote = [
+      place('a', { name: 'House', updatedAt: T0 }),
+      place('b', { deleted: true, updatedAt: T0 + 5 }),
+      place('c', { deleted: true, updatedAt: T0 - 31 * 86_400_000 }),
+    ];
+    const m = mergePlaces(local, remote, T0 + 100);
+    expect(m.map((p) => [p.id, p.name, !!p.deleted])).toEqual([
+      ['b', 'b', true],
+      ['a', 'Home', false],
+    ]);
+  });
+
+  it('finds places at a fix', () => {
+    const home = place('home', { latitude: 43, longitude: -71, radiusMeters: 150 });
+    const near = { latitude: 43.001, longitude: -71 }; // ~111 m north
+    expect(placesAt(near, [home]).map((p) => p.id)).toEqual(['home']);
+    const far = { latitude: 43.002, longitude: -71 }; // ~222 m
+    expect(placesAt(far, [home])).toEqual([]);
+    expect(placesAt({ ...far, accuracy: 80 }, [home]).map((p) => p.id)).toEqual(['home']);
+  });
+});
+
+describe('outbox', () => {
+  const ping = (id: string, at: number) => ({
+    id,
+    kind: 'enter' as const,
+    placeId: 'h',
+    placeName: 'Home',
+    at,
+  });
+
+  it('queues in time order without duplicates', () => {
+    let o = enqueue([], ping('b', T0 + 10), T0 + 10);
+    o = enqueue(o, ping('a', T0), T0 + 10);
+    o = enqueue(o, ping('a', T0), T0 + 10);
+    expect(o.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+
+  it('drops old pings and caps the size', () => {
+    const old = ping('old', T0 - MAX_AGE_MS - 1);
+    expect(enqueue([old], ping('n', T0), T0).map((p) => p.id)).toEqual(['n']);
+    let o: ReturnType<typeof enqueue> = [];
+    for (let i = 0; i < MAX_OUTBOX + 5; i++) o = enqueue(o, ping(`p${i}`, T0 + i), T0 + i);
+    expect(o).toHaveLength(MAX_OUTBOX);
+    expect(o[0].id).toBe('p5');
+    expect(nextBatch(o, T0 + 600)).toHaveLength(50);
+    expect(acknowledge(o, ['p5', 'p6'])[0].id).toBe('p7');
+  });
+
+  it('backs off', () => {
+    expect(retryDelayMs(0)).toBe(0);
+    expect(retryDelayMs(1)).toBe(30_000);
+    expect(retryDelayMs(3)).toBe(120_000);
+    expect(retryDelayMs(50)).toBe(30 * 60_000);
+  });
+});
+
+describe('hub address', () => {
+  it('accepts https and bare names', () => {
+    expect(checkHubUrl('salvato-hub.tail1234.ts.net')).toEqual({
+      ok: true,
+      url: 'https://salvato-hub.tail1234.ts.net',
+    });
+    expect(checkHubUrl(' https://hub.example.ts.net/ ')).toEqual({
+      ok: true,
+      url: 'https://hub.example.ts.net',
+    });
+  });
+
+  it('refuses http, credentials, bare hosts and queries', () => {
+    expect(checkHubUrl('http://192.168.1.5:8080').ok).toBe(false);
+    expect(checkHubUrl('https://u:p@hub.ts.net').ok).toBe(false);
+    expect(checkHubUrl('https://localhost').ok).toBe(false);
+    expect(checkHubUrl('https://hub.ts.net/?x=1').ok).toBe(false);
+    expect(checkHubUrl('').ok).toBe(false);
+  });
+
+  it('normalizes pairing codes', () => {
+    expect(normalizePairCode('ab12-cd34')).toBe('AB12CD34');
+    expect(normalizePairCode('AB12 CD3')).toBeNull();
+  });
+});
