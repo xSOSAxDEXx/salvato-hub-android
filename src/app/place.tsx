@@ -27,7 +27,7 @@ export default function PlaceEditor() {
   const [problem, setProblem] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
-  const useHere = async () => {
+  const fillFromHere = async () => {
     setLocating(true);
     setProblem(null);
     try {
@@ -105,7 +105,7 @@ export default function PlaceEditor() {
         label="Use where I am now"
         kind="plain"
         busy={locating}
-        onPress={() => void useHere()}
+        onPress={() => void fillFromHere()}
       />
       <Text style={{ fontSize: 14, fontWeight: '600', color: c.text }}>Radius</Text>
       <Row>

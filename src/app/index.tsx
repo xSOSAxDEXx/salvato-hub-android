@@ -129,7 +129,7 @@ export default function Home() {
         {tracking && !live.length ? <Body muted>Add a place to start.</Body> : null}
         {tracking && live.length && !registered ? (
           <Body tone="danger">
-            Android refused the places. Check location is "Allow all the time".
+            Android refused the places. Check location is “Allow all the time”.
           </Body>
         ) : null}
         {tracking && registered ? (
