@@ -1,7 +1,11 @@
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Linking, Pressable, Text, View } from 'react-native';
-import { WebView, type WebViewNavigation } from 'react-native-webview';
+import { WebView } from 'react-native-webview';
+import type {
+  WebViewHttpErrorEvent,
+  WebViewNavigation,
+} from 'react-native-webview/lib/WebViewTypes';
 
 import { useApp } from '@/store/app';
 import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
@@ -85,15 +89,15 @@ function HubView({ hubUrl }: { hubUrl: string }) {
       ) : null}
       <WebView
         ref={web}
-        style={{ flex: 1, display: failed ? 'none' : 'flex' }}
+        style={failed ? hidden : full}
         source={{ uri: hubUrl }}
         originWhitelist={[origin]}
         onShouldStartLoadWithRequest={allow}
-        onNavigationStateChange={(s) => {
+        onNavigationStateChange={(s: WebViewNavigation) => {
           canGoBack.current = s.canGoBack;
         }}
         onError={() => setFailed(true)}
-        onHttpError={(e) => {
+        onHttpError={(e: WebViewHttpErrorEvent) => {
           if (e.nativeEvent.statusCode >= 500) setFailed(true);
         }}
         setSupportMultipleWindows={false}
@@ -104,11 +108,13 @@ function HubView({ hubUrl }: { hubUrl: string }) {
         thirdPartyCookiesEnabled={false}
         geolocationEnabled
         pullToRefreshEnabled
-        allowsBackForwardNavigationGestures
       />
     </View>
   );
 }
+
+const full = { flex: 1 } as const;
+const hidden = { flex: 0, height: 0 } as const;
 
 function Welcome() {
   return (
