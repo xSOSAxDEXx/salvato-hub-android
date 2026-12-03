@@ -41,7 +41,9 @@ function LocationButton() {
 
 function HubView({ hubUrl }: { hubUrl: string }) {
   const c = useColors();
-  const web = useRef<WebView>(null);
+  // A plain callback ref: a typed ref would make TypeScript infer the WebView's
+  // props generic from it and reject every prop.
+  const web = useRef<{ goBack(): void; reload(): void } | null>(null);
   const canGoBack = useRef(false);
   const [failed, setFailed] = useState(false);
   const origin = new URL(hubUrl).origin;
@@ -88,7 +90,9 @@ function HubView({ hubUrl }: { hubUrl: string }) {
         </Screen>
       ) : null}
       <WebView
-        ref={web}
+        ref={(r: unknown) => {
+          web.current = r as { goBack(): void; reload(): void } | null;
+        }}
         style={failed ? hidden : full}
         source={{ uri: hubUrl }}
         originWhitelist={[origin]}
