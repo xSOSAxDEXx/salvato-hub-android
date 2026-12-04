@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 
 import {
   clampRadius,
@@ -13,7 +13,7 @@ import {
 import { currentFix } from '@/geo/native';
 import { syncPlaces } from '@/hub/sync';
 import { useApp } from '@/store/app';
-import { Body, Button, Field, Row, Screen, useColors } from '@/ui/kit';
+import { Body, Button, Field, Screen, Segmented, useColors } from '@/ui/kit';
 
 export default function PlaceEditor() {
   const c = useColors();
@@ -108,31 +108,12 @@ export default function PlaceEditor() {
         onPress={() => void fillFromHere()}
       />
       <Text style={{ fontSize: 14, fontWeight: '600', color: c.text }}>Radius</Text>
-      <Row>
-        {RADIUS_CHOICES.map((r) => (
-          <Pressable
-            key={r}
-            accessibilityRole="radio"
-            accessibilityLabel={`${r} metres`}
-            accessibilityState={{ selected: radius === r }}
-            onPress={() => setRadius(r)}
-            style={{
-              minHeight: 44,
-              minWidth: 64,
-              paddingHorizontal: 12,
-              borderRadius: 22,
-              borderWidth: 1,
-              borderColor: radius === r ? c.accent : c.border,
-              backgroundColor: radius === r ? c.accent : 'transparent',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-            <Text style={{ color: radius === r ? c.onAccent : c.text, fontWeight: '600' }}>
-              {r} m
-            </Text>
-          </Pressable>
-        ))}
-      </Row>
+      <Segmented
+        label="Radius"
+        options={RADIUS_CHOICES.map((r) => ({ value: r as number, label: `${r} m` }))}
+        value={radius}
+        onChange={setRadius}
+      />
       <Body muted>
         150 m suits a house. Use 250 m or more for a big workplace or parking lot: Android can be
         late to notice small circles.

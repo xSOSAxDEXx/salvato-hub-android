@@ -12,29 +12,38 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-/** Colors chosen for WCAG AA contrast in light and dark, like the hub. */
+/**
+ * The hub's own colour tokens (public/app.css :root), so the native screens and
+ * the hub pages inside the WebView look like one app. All pairs meet WCAG AA
+ * in light and dark, as on the hub.
+ */
 const LIGHT = {
-  background: '#F4F6F8',
+  background: '#F6F4EF',
   surface: '#FFFFFF',
-  text: '#14202B',
-  muted: '#4A5866',
-  border: '#D5DCE3',
-  accent: '#1F5F8B',
+  text: '#1D2225',
+  muted: '#646B70',
+  border: '#E4E1DA',
+  chip: '#EFEDE7',
+  accent: '#2F5D7C',
   onAccent: '#FFFFFF',
-  danger: '#A4262C',
-  good: '#1E6B3A',
+  danger: '#B0392F',
+  good: '#2A7048',
 };
 const DARK: typeof LIGHT = {
-  background: '#0F1418',
-  surface: '#182026',
-  text: '#E8EEF2',
-  muted: '#A9B6C1',
-  border: '#2C3842',
-  accent: '#7FB8E0',
-  onAccent: '#0F1418',
-  danger: '#F2A2A5',
-  good: '#8FD3A6',
+  background: '#16191B',
+  surface: '#1F2427',
+  text: '#E9ECEA',
+  muted: '#A2A9AD',
+  border: '#2F363A',
+  chip: '#2A3034',
+  accent: '#7FB2D6',
+  onAccent: '#0D1820',
+  danger: '#EF8A7F',
+  good: '#74C493',
 };
+
+/** Spacing, type and corner sizes shared with the hub (4/8/12/16/24/32 px). */
+export const space = { s1: 4, s2: 8, s3: 12, s4: 16, s5: 24, s6: 32 } as const;
 
 export type Colors = typeof LIGHT;
 export const useColors = (): Colors => (useColorScheme() === 'dark' ? DARK : LIGHT);
@@ -147,16 +156,71 @@ export function Field({
   );
 }
 
+/**
+ * Pick one of a few options: the hub's segmented control (one row, one
+ * selected), used instead of a row of bubbles.
+ */
+export function Segmented<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  const c = useColors();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={[styles.seg, { backgroundColor: c.chip }]}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={String(o.value)}
+            accessibilityRole="radio"
+            accessibilityLabel={o.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.value)}
+            style={({ pressed }) => [
+              styles.segItem,
+              on ? { backgroundColor: c.surface } : null,
+              pressed && !on ? { opacity: 0.7 } : null,
+            ]}>
+            <Text numberOfLines={1} style={[styles.segText, { color: on ? c.text : c.muted }]}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.row}>{children}</View>;
 }
 
 const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12 },
-  title: { fontSize: 26, fontWeight: '700', marginBottom: 4 },
-  card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
-  body: { fontSize: 15, lineHeight: 21 },
+  title: { fontSize: 27, fontWeight: '700', marginBottom: 4, letterSpacing: -0.4 },
+  card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 8 },
+  cardTitle: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
+  body: { fontSize: 16, lineHeight: 22 },
+  seg: { flexDirection: 'row', borderRadius: 10, padding: 3, gap: 3 },
+  segItem: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  segText: { fontSize: 14.5, fontWeight: '600' },
   button: {
     minHeight: 48,
     borderRadius: 10,
