@@ -1,5 +1,6 @@
 import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
 import { checkHubUrl, normalizePairCode } from '../hubUrl';
+import { LocateError, locateProblemText, withTimeout } from '../locate';
 import { acknowledge, enqueue, MAX_AGE_MS, MAX_OUTBOX, nextBatch, retryDelayMs } from '../outbox';
 import { restoreState } from '../persisted';
 import {
@@ -313,5 +314,18 @@ describe('restoring saved state', () => {
       outbox: [{ id: 'g_2', kind: 'exit', at: T0, placeId: 'p_home00001', placeName: '' }],
       geo: { inside: {}, registeredAt: null },
     });
+  });
+});
+
+describe('locate helpers', () => {
+  it('explains each problem and offers settings only when blocked', () => {
+    expect(locateProblemText(new LocateError('off')).text).toMatch(/turned off/);
+    expect(locateProblemText(new LocateError('denied')).settings).toBe(false);
+    expect(locateProblemText(new LocateError('blocked')).settings).toBe(true);
+    expect(locateProblemText(new Error('boom')).text).toMatch(/fix in time/);
+  });
+  it('times out a slow promise and passes a fast one through', async () => {
+    await expect(withTimeout(new Promise(() => {}), 10)).rejects.toThrow('timeout');
+    await expect(withTimeout(Promise.resolve(5), 1000)).resolves.toBe(5);
   });
 });

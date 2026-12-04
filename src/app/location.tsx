@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Switch, Text, View } from 'react-native';
 
+import { locateProblemText } from '@/core/locate';
 import { distanceMeters, distanceText } from '@/core/places';
 import { primeFromFix, shareHere } from '@/geo/handle';
 import { getLocationAccess, requestLocationAccess, type LocationAccess } from '@/geo/native';
@@ -25,6 +26,7 @@ export default function Location() {
   const [access, setAccess] = useState<LocationAccess | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [needSettings, setNeedSettings] = useState(false);
 
   const refreshAccess = useCallback(() => {
     getLocationAccess().then(setAccess, () => setAccess('undetermined'));
@@ -57,11 +59,15 @@ export default function Location() {
   const share = async () => {
     setBusy('share');
     setNote(null);
+    setNeedSettings(false);
     try {
       await shareHere();
       setNote(connection ? 'Location shared.' : 'Saved here; it will send once connected.');
-    } catch {
-      setNote('Could not get a location. Is location on?');
+      refreshAccess();
+    } catch (e) {
+      const why = locateProblemText(e);
+      setNote(why.text);
+      setNeedSettings(why.settings);
     } finally {
       setBusy(null);
     }
@@ -178,6 +184,9 @@ export default function Location() {
       </Card>
 
       {note ? <Body muted>{note}</Body> : null}
+      {needSettings ? (
+        <Button label="Open app settings" kind="plain" onPress={() => Linking.openSettings()} />
+      ) : null}
       <Body muted>
         Only your latest location is kept on this phone. The hub keeps your last known location and
         your arrive/leave times; nothing is sent anywhere else.
