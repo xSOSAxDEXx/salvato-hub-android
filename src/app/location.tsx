@@ -40,7 +40,10 @@ export default function Location() {
       useApp.getState().patch({ tracking: false });
       return;
     }
-    const a = access === 'always' ? access : await requestLocationAccess();
+    const a =
+      access === 'always'
+        ? access
+        : await requestLocationAccess().catch((): LocationAccess => 'undetermined');
     setAccess(a);
     if (a !== 'always') {
       setNote('Arrive and leave needs location "Allow all the time". Open settings to change it.');

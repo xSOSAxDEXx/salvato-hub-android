@@ -5,7 +5,7 @@ import { pruneInside } from '@/core/engine';
 import { flushOutbox, syncPlaces } from '@/hub/sync';
 import { livePlaces, useApp } from '@/store/app';
 
-import { regionsFor, stopGeofences, syncGeofences } from './native';
+import { getLocationAccess, regionsFor, stopGeofences, syncGeofences } from './native';
 
 /** Android forgets the circles on restart, so the first sync of each run registers them. */
 let registeredThisRun = false;
@@ -54,6 +54,35 @@ export function useGeofencing(): void {
       () => patch({ registeredKey: null }),
     );
   }, [regionKey, ready]);
+
+  // Location access can be taken away in Android settings while the app runs;
+  // Android then drops the circles silently. Re-check whenever the app comes
+  // back, so the Location screen shows the warning instead of "Watching".
+  useEffect(() => {
+    if (!ready) return;
+    const check = () => {
+      if (!useApp.getState().tracking) return;
+      getLocationAccess().then(
+        (a) => {
+          const st = useApp.getState();
+          if (a !== 'always') return st.patch({ registeredKey: null });
+          // Access is back (or was never lost) but nothing is registered: try again.
+          const regions = st.registeredKey ? [] : regionsFor(st.places);
+          if (regions.length)
+            syncGeofences(regions, null).then(
+              ({ key }) => useApp.getState().patch({ registeredKey: key }),
+              () => {},
+            );
+        },
+        () => {},
+      );
+    };
+    check();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') check();
+    });
+    return () => sub.remove();
+  }, [ready]);
 
   useEffect(() => {
     if (!ready || !connected) return;

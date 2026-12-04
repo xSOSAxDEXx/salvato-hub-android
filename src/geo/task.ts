@@ -12,11 +12,18 @@ import { GEOFENCE_TASK } from './native';
 TaskManager.defineTask<{ eventType: GeofencingEventType; region: LocationRegion }>(
   GEOFENCE_TASK,
   async ({ data, error }) => {
-    if (error || !data?.region?.identifier) return;
-    await handleGeoEvent({
-      kind: data.eventType === GeofencingEventType.Enter ? 'enter' : 'exit',
-      placeId: data.region.identifier,
-      at: Date.now(),
-    });
+    // A background task must never throw: Android would log a crash and the
+    // event would be lost. handleGeoEvent already swallows its own errors;
+    // this also covers anything odd in what Android handed us.
+    try {
+      if (error || !data?.region?.identifier) return;
+      await handleGeoEvent({
+        kind: data.eventType === GeofencingEventType.Enter ? 'enter' : 'exit',
+        placeId: String(data.region.identifier),
+        at: Date.now(),
+      });
+    } catch {
+      // nothing useful to do in the background
+    }
   },
 );
