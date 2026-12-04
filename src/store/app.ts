@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 
 import { EMPTY_GEO_STATE, type GeoState, type Ping } from '@/core/engine';
+import { restoreState } from '@/core/persisted';
 import type { Place } from '@/core/places';
 
 /** A GPS reading. Only the latest is kept on the phone: no location history. */
@@ -53,6 +54,38 @@ export const INITIAL: Data = {
   placesSyncedAt: null,
 };
 
+type Saved = Data & Actions;
+
+/**
+ * AsyncStorage, read and written defensively. A damaged save is read field by
+ * field (core/persisted.ts) instead of failing the whole load, and a failed
+ * write (storage full) is ignored rather than becoming an unhandled error;
+ * the next change writes again.
+ */
+export const safeStorage: PersistStorage<Saved> = {
+  getItem: async (name) => {
+    try {
+      return restoreState(await AsyncStorage.getItem(name)) as StorageValue<Saved> | null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: async (name, value) => {
+    try {
+      await AsyncStorage.setItem(name, JSON.stringify(value));
+    } catch {
+      // storage full or unavailable: keep running on what's in memory
+    }
+  },
+  removeItem: async (name) => {
+    try {
+      await AsyncStorage.removeItem(name);
+    } catch {
+      // nothing to do
+    }
+  },
+};
+
 /**
  * Everything the app keeps, on this phone only. The device token is not
  * here: it lives in the Android Keystore (hub/token.ts).
@@ -67,8 +100,8 @@ export const useApp = create<Data & Actions>()(
     {
       name: 'salvato-hub',
       version: 1,
-      storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ patch: _p, update: _u, ...data }) => data,
+      storage: safeStorage,
+      partialize: ({ patch: _p, update: _u, ...data }) => data as Saved,
     },
   ),
 );
@@ -81,13 +114,20 @@ type Persisted = {
  * The background task can run before saved data has loaded. Waits for that
  * load (rather than starting a second one that could undo our change).
  */
-export function loaded(store: Persisted = useApp): Promise<void> {
+export function loaded(store: Persisted = useApp, maxWaitMs = 5000): Promise<void> {
   if (store.persist.hasHydrated()) return Promise.resolve();
   return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = store.persist.onFinishHydration(() => {
+      clearTimeout(timer);
       stop();
       resolve();
     });
+    // Never wait forever: if loading the save fails, carry on with what's in memory.
+    timer = setTimeout(() => {
+      stop();
+      resolve();
+    }, maxWaitMs);
   });
 }
 
