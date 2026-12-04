@@ -1,5 +1,13 @@
 import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
 import { checkHubUrl, normalizePairCode } from '../hubUrl';
+import {
+  CHANNELS,
+  cleanNoticePage,
+  MAX_SHOWN,
+  nextCursor,
+  NOTICE_KINDS,
+  noticesToShow,
+} from '../notices';
 import { LocateError, locateProblemText, withTimeout } from '../locate';
 import { acknowledge, enqueue, MAX_AGE_MS, MAX_OUTBOX, nextBatch, retryDelayMs } from '../outbox';
 import { restoreState } from '../persisted';
@@ -327,5 +335,70 @@ describe('locate helpers', () => {
   it('times out a slow promise and passes a fast one through', async () => {
     await expect(withTimeout(new Promise(() => {}), 10)).rejects.toThrow('timeout');
     await expect(withTimeout(Promise.resolve(5), 1000)).resolves.toBe(5);
+  });
+});
+
+describe('hub alerts', () => {
+  const page = (next: number, notices: unknown[]) => ({ next, notices });
+  const n = (num: number, kind = 'chat', title = `Alert ${num}`) => ({
+    n: num,
+    at: T0,
+    kind,
+    title,
+    body: 'Body',
+  });
+
+  it('keeps only well-formed notices, oldest first', () => {
+    const p = cleanNoticePage(
+      page(9, [
+        n(9),
+        { n: 3, kind: 'nope', title: 'x' },
+        n(4, 'pay'),
+        { n: 5, kind: 'chat' },
+        'junk',
+      ]),
+    );
+    expect(p?.notices.map((x) => x.n)).toEqual([4, 9]);
+    expect(cleanNoticePage({ notices: [] })).toBeNull();
+    expect(cleanNoticePage(page(-1, []))).toBeNull();
+    expect(
+      cleanNoticePage(page(2, [n(2, 'tasks', `  Chore\n due   today `)]))?.notices[0].title,
+    ).toBe('Chore due today');
+  });
+
+  it('shows a few one by one and sums up the rest', () => {
+    const few = noticesToShow([1, 2].map((i) => cleanNoticePage(page(i, [n(i)]))!.notices[0]));
+    expect(few.map((s) => s.id)).toEqual(['hub-1', 'hub-2']);
+    expect(few[0].channel).toBe('chat');
+    const many = cleanNoticePage(
+      page(
+        12,
+        [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => n(i)),
+      ),
+    )!;
+    const shown = noticesToShow(many.notices);
+    expect(shown).toHaveLength(MAX_SHOWN);
+    expect(shown[0].title).toBe('6 more hub alerts');
+    expect(shown.slice(1).map((s) => s.id)).toEqual(['hub-9', 'hub-10', 'hub-11', 'hub-12']);
+  });
+
+  it('starts from the hub cursor without a backlog, and recovers if the hub went back', () => {
+    expect(nextCursor(null, { next: 40, notices: [] })).toBe(40);
+    expect(nextCursor(30, { next: 41, notices: [] })).toBe(41);
+    expect(nextCursor(50, { next: 12, notices: [] })).toBe(12);
+  });
+
+  it('every kind has an Android channel', () => {
+    for (const k of NOTICE_KINDS) expect(CHANNELS[k].name).toBeTruthy();
+  });
+
+  it('a saved cursor survives a restart; a bad one is dropped', () => {
+    const r = restoreState(
+      JSON.stringify({ state: { noticeCursor: 17, noticesCheckedAt: T0 }, version: 1 }),
+    );
+    expect(r?.state.noticeCursor).toBe(17);
+    expect(
+      restoreState(JSON.stringify({ state: { noticeCursor: -2 }, version: 1 }))?.state.noticeCursor,
+    ).toBe(undefined);
   });
 });

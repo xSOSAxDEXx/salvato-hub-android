@@ -26,17 +26,34 @@ export default function Home() {
   return hubUrl ? <HubView hubUrl={hubUrl} /> : <Welcome />;
 }
 
-function LocationButton() {
+function HeaderIcon({
+  label,
+  icon,
+  to,
+}: {
+  label: string;
+  icon: string;
+  to: '/location' | '/notifications';
+}) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Location and places"
-      onPress={() => router.push('/location')}
+      accessibilityLabel={label}
+      onPress={() => router.push(to)}
       hitSlop={8}
       style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: 20, color: c.text }}>📍</Text>
+      <Text style={{ fontSize: 20, color: c.text }}>{icon}</Text>
     </Pressable>
+  );
+}
+
+function LocationButton() {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <HeaderIcon label="Notifications" icon="🔔" to="/notifications" />
+      <HeaderIcon label="Location and places" icon="📍" to="/location" />
+    </View>
   );
 }
 

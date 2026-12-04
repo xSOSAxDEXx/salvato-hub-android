@@ -2,6 +2,7 @@ import { applyEvent, insideFromFix, type GeoEvent, type Ping } from '@/core/engi
 import { enqueue } from '@/core/outbox';
 import { newId, placesAt } from '@/core/places';
 import { flushOutbox } from '@/hub/sync';
+import { checkNotices } from '@/notify/check';
 import { livePlaces, loaded, useApp, type Fix } from '@/store/app';
 
 import { currentFix, recentFix } from './native';
@@ -31,6 +32,8 @@ async function handleOne(event: GeoEvent): Promise<void> {
   const placeName = places.find((p) => p.id === result.ping!.placeId)?.name ?? '';
   queuePing({ ...result.ping, placeName }, fix);
   await flushOutbox();
+  // Android woke us anyway: a good moment to pick up hub alerts too.
+  await checkNotices();
 }
 
 function queuePing(ping: Omit<Ping, 'id'>, fix: Fix | null) {
