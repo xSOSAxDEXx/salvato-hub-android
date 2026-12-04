@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, BackHandler, Linking, Pressable, Text, View } from 'react-native';
@@ -15,7 +16,7 @@ import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
  * The app opens straight into the full hub (Today, House, Calendar, Bills,
  * Money, Photos, Chat…), the same pages the family uses in a browser, served
  * by the hub on the OptiPlex. Location runs in the background; its settings
- * are one tap away (📍 in the header).
+ * are one tap away (the pin in the header; the bell opens notifications).
  *
  * The page signs in the hub's own way (approved device + PIN). This app's
  * location token is never given to it. Links that leave the hub open in the
@@ -32,13 +33,14 @@ export default function Home() {
   );
 }
 
+/** Line icons (Feather), matching the hub's own icon style. */
 function HeaderIcon({
   label,
   icon,
   to,
 }: {
   label: string;
-  icon: string;
+  icon: 'bell' | 'map-pin';
   to: '/location' | '/notifications';
 }) {
   const c = useColors();
@@ -49,7 +51,7 @@ function HeaderIcon({
       onPress={() => router.push(to)}
       hitSlop={8}
       style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: 20, color: c.text }}>{icon}</Text>
+      <Feather name={icon} size={22} color={c.text} />
     </Pressable>
   );
 }
@@ -57,8 +59,8 @@ function HeaderIcon({
 function LocationButton() {
   return (
     <View style={{ flexDirection: 'row' }}>
-      <HeaderIcon label="Notifications" icon="🔔" to="/notifications" />
-      <HeaderIcon label="Location and places" icon="📍" to="/location" />
+      <HeaderIcon label="Notifications" icon="bell" to="/notifications" />
+      <HeaderIcon label="Location and places" icon="map-pin" to="/location" />
     </View>
   );
 }
