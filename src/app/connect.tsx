@@ -37,6 +37,8 @@ export default function Connect() {
         lastError: null,
         failures: 0,
         nextTryAt: 0,
+        // a new pairing (maybe for someone else) starts its alerts fresh
+        noticeCursor: null,
       });
       void syncPlaces().then(() => flushOutbox(true));
       router.back();

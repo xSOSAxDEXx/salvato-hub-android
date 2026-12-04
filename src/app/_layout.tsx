@@ -4,12 +4,14 @@ import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useGeofencing } from '@/geo/useGeofencing';
+import { useNotices } from '@/notify/useNotices';
 import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
 
 export default function RootLayout() {
   const c = useColors();
   const dark = useColorScheme() === 'dark';
   useGeofencing();
+  useNotices();
   return (
     <SafeAreaProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />
@@ -24,6 +26,7 @@ export default function RootLayout() {
         <Stack.Screen name="places" options={{ title: 'Places' }} />
         <Stack.Screen name="place" options={{ title: 'Place', presentation: 'modal' }} />
         <Stack.Screen name="connect" options={{ title: 'Connect to the hub' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       </Stack>
     </SafeAreaProvider>
   );

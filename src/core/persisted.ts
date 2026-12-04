@@ -74,6 +74,9 @@ const CHECKS: Record<string, (v: unknown) => unknown> = {
       ? v
       : undefined,
   placesSyncedAt: (v) => (v === null || num(v) ? v : undefined),
+  noticeCursor: (v) =>
+    v === null || (num(v) && Number.isInteger(v) && (v as number) >= 0) ? v : undefined,
+  noticesCheckedAt: (v) => (v === null || num(v) ? v : undefined),
 };
 
 /** Saved text → the fields that are valid (unknown or bad ones left out), or null if unreadable. */

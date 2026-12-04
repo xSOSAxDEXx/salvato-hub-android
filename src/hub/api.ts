@@ -8,6 +8,7 @@
 import Constants from 'expo-constants';
 
 import type { Ping } from '@/core/engine';
+import { cleanNoticePage, type NoticePage } from '@/core/notices';
 import { cleanPlace, type Place } from '@/core/places';
 
 export class HubError extends Error {
@@ -110,6 +111,23 @@ export async function putPlaces(hubUrl: string, token: string, places: Place[]):
     body: { places },
   });
   return Array.isArray(r?.places) ? cleanPlaces(r.places) : places;
+}
+
+/**
+ * Hub alerts for this phone's person after `after` (docs/hub-api.md). No
+ * `after` (first fetch): the hub answers with just its cursor.
+ */
+export async function getNotices(
+  hubUrl: string,
+  token: string,
+  after: number | null,
+): Promise<NoticePage> {
+  const q = after === null ? '' : `?after=${encodeURIComponent(String(after))}`;
+  const page = cleanNoticePage(
+    await request<unknown>(hubUrl, `/api/location/notices${q}`, { token }),
+  );
+  if (!page) throw new HubError('The hub sent alerts this app could not read.', 200);
+  return page;
 }
 
 /** Tells the hub to forget this phone. */

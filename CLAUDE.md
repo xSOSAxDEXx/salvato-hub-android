@@ -29,8 +29,9 @@ both workflows to `npm ci` with `cache: npm`.
 - Keep only the latest location on the phone (`lastFix`). No history.
 - Logic that decides what to send lives in `src/core/` as pure functions
   with tests. React Native code stays thin.
-- The geofence task is defined in `index.ts` before the router (background
-  wakes load no screens).
+- The geofence task and the hub-alerts task (`src/notify/task.ts`) are
+  defined in `index.ts` before the router (background wakes load no screens).
+- Hub alerts are fetched from the hub (no push service, no Google/Firebase).
 - `docs/hub-api.md` is the contract with the hub. Change it together with
   the hub's routes.
 - UI: labels on every control, 44 px+ tap targets, AA contrast (same rules

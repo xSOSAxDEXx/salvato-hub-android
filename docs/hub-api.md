@@ -96,6 +96,34 @@ their own phone and can pause. Adults' place-level presence ("Home",
 locations are visible to parents and the admin only. Exact coordinates
 and the log are for parents and the admin.
 
+## Notifications
+
+### `GET /api/location/notices?after=<n>`
+
+Bearer token. The alerts the hub has for this phone's person since notice
+number `after`, oldest first, at most 30 a call:
+
+```json
+{
+  "notices": [
+    { "n": 41, "at": 1764850000000, "kind": "chat", "title": "Alex", "body": "Dinner at 6" }
+  ],
+  "next": 41
+}
+```
+
+- Without `after` (just paired, or just updated): only `next`, no backlog.
+- Keep `next` and send it as `after` next time. If `after` is larger than
+  the hub's newest number (hub restored), the answer is the same as without
+  `after`; the app starts again from `next`.
+- `kind`: `family`, `chat`, `polls`, `tasks`, `pay`, `billsDue`,
+  `billsSoon`. The hub has already applied the person's choices (hub
+  Settings → Notifications) and roles (money kinds go to parents only).
+- The app checks about every 15 minutes in the background
+  (`expo-background-task`), when it comes to the front, and after an
+  arrive/leave ping, and shows each alert as a local notification on the
+  Android channel named after its kind. No push service is involved.
+
 ## Places
 
 Household-wide, shared by every phone and by OwnTracks.
