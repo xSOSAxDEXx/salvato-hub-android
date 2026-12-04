@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text } from 'react-native';
 
+import { locateProblemText } from '@/core/locate';
 import {
   clampRadius,
   DEFAULT_RADIUS_M,
@@ -37,8 +38,8 @@ export default function PlaceEditor() {
         setProblem(
           `GPS is only good to ±${Math.round(fix.accuracy)} m here; step outside for better.`,
         );
-    } catch {
-      setProblem('Could not get a location. Allow location for this app first.');
+    } catch (e) {
+      setProblem(locateProblemText(e).text);
     } finally {
       setLocating(false);
     }

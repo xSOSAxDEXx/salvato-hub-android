@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 
+import { LocateError, withTimeout } from '@/core/locate';
 import { watchablePlaces, type Place } from '@/core/places';
 import type { Fix } from '@/store/app';
 
@@ -39,10 +40,35 @@ const toFix = (pos: Location.LocationObject): Fix => ({
   at: pos.timestamp,
 });
 
-/** A fresh reading (a few seconds), for "Share my location now" and new places. */
+/**
+ * A fresh reading, for "Share my location now" and new places. Asks for
+ * location "while using" first if it hasn't been asked yet (sharing once
+ * doesn't need "all the time"). Falls back to the phone's last reading
+ * (up to 15 minutes old) if a fresh one takes longer than 20 seconds.
+ * Throws a LocateError saying what went wrong.
+ */
 export async function currentFix(): Promise<Fix> {
-  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-  return toFix(pos);
+  const on = await Location.hasServicesEnabledAsync().catch(() => true);
+  if (!on) throw new LocateError('off');
+  let fg = await Location.getForegroundPermissionsAsync();
+  if (!fg.granted && fg.canAskAgain) fg = await Location.requestForegroundPermissionsAsync();
+  if (!fg.granted) throw new LocateError(fg.canAskAgain ? 'denied' : 'blocked');
+  try {
+    const pos = await withTimeout(
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      20_000,
+    );
+    return toFix(pos);
+  } catch {
+    let last: Location.LocationObject | null = null;
+    try {
+      last = await Location.getLastKnownPositionAsync({ maxAge: 15 * 60_000 });
+    } catch {
+      last = null;
+    }
+    if (last) return toFix(last);
+    throw new LocateError('nofix');
+  }
 }
 
 /** The phone's latest reading if it's recent (instant; may be null). For pings. */
