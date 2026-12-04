@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, BackHandler, Linking, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,7 +23,13 @@ import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
  */
 export default function Home() {
   const hubUrl = useApp((s) => s.connection?.hubUrl);
-  return hubUrl ? <HubView hubUrl={hubUrl} /> : <Welcome />;
+  // `open=notify` (the Notifications screen's "Choose alerts"): show the hub's Settings → Notifications.
+  const { open } = useLocalSearchParams<{ open?: string }>();
+  return hubUrl ? (
+    <HubView hubUrl={hubUrl} open={open === 'notify' ? 'notify' : null} />
+  ) : (
+    <Welcome />
+  );
 }
 
 function HeaderIcon({
@@ -57,16 +63,30 @@ function LocationButton() {
   );
 }
 
-function HubView({ hubUrl }: { hubUrl: string }) {
+type Web = { goBack(): void; reload(): void; injectJavaScript(js: string): void };
+
+function HubView({ hubUrl, open }: { hubUrl: string; open: 'notify' | null }) {
   const c = useColors();
   // A plain callback ref: a typed ref would make TypeScript infer the WebView's
   // props generic from it and reject every prop.
-  const web = useRef<{ goBack(): void; reload(): void } | null>(null);
+  const web = useRef<Web | null>(null);
   const canGoBack = useRef(false);
   const [failed, setFailed] = useState(false);
   // Bumped to rebuild the WebView from scratch (after Android kills its renderer).
   const [generation, setGeneration] = useState(0);
   const origin = new URL(hubUrl).origin;
+  // The first page load can carry the link; later requests go to the page already open.
+  const [startUrl] = useState(() => {
+    if (!open) return hubUrl;
+    const u = new URL(hubUrl);
+    u.hash = open;
+    return u.toString(); // https://hub/#notify: same origin, so the page itself opens it
+  });
+  useEffect(() => {
+    if (!open) return;
+    web.current?.injectJavaScript(`location.hash = ${JSON.stringify(open)}; true;`);
+    router.setParams({ open: undefined });
+  }, [open]);
 
   // Android back button: back within the hub first, then leave the app.
   useEffect(() => {
@@ -114,10 +134,10 @@ function HubView({ hubUrl }: { hubUrl: string }) {
       <WebView
         key={generation}
         ref={(r: unknown): void => {
-          web.current = r as { goBack(): void; reload(): void } | null;
+          web.current = r as Web | null;
         }}
         style={[failed ? hidden : full, { backgroundColor: c.background }]}
-        source={{ uri: hubUrl }}
+        source={{ uri: startUrl }}
         originWhitelist={[origin]}
         onShouldStartLoadWithRequest={allow}
         onNavigationStateChange={(s: WebViewNavigation): void => {

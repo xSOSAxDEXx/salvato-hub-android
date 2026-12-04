@@ -96,11 +96,15 @@ export default function NotificationsScreen() {
             <Body muted>Last checked {whenText(checkedAt)}.</Body>
             <Row>
               <Button label="Check now" busy={busy} onPress={() => void checkNow()} />
-              <Button label="Choose alerts" kind="plain" onPress={() => router.navigate('/')} />
+              <Button
+                label="Choose alerts"
+                kind="plain"
+                onPress={() => router.navigate({ pathname: '/', params: { open: 'notify' } })}
+              />
             </Row>
             <Body muted>
-              Pick what you get in the hub: your name or Settings → Notifications. Each kind can
-              also be silenced here in Android settings for the app.
+              Choose alerts opens the hub at Settings → Notifications. Each kind can also be
+              silenced in Android settings for the app.
             </Body>
           </>
         ) : (
