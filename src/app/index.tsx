@@ -46,6 +46,8 @@ function HubView({ hubUrl }: { hubUrl: string }) {
   const web = useRef<{ goBack(): void; reload(): void } | null>(null);
   const canGoBack = useRef(false);
   const [failed, setFailed] = useState(false);
+  // Bumped to rebuild the WebView from scratch (after Android kills its renderer).
+  const [generation, setGeneration] = useState(0);
   const origin = new URL(hubUrl).origin;
 
   // Android back button: back within the hub first, then leave the app.
@@ -83,13 +85,15 @@ function HubView({ hubUrl }: { hubUrl: string }) {
               label="Try again"
               onPress={() => {
                 setFailed(false);
-                web.current?.reload();
+                if (web.current) web.current.reload();
+                else setGeneration((g) => g + 1);
               }}
             />
           </Card>
         </Screen>
       ) : null}
       <WebView
+        key={generation}
         ref={(r: unknown): void => {
           web.current = r as { goBack(): void; reload(): void } | null;
         }}
@@ -101,6 +105,15 @@ function HubView({ hubUrl }: { hubUrl: string }) {
           canGoBack.current = s.canGoBack;
         }}
         onError={(): void => setFailed(true)}
+        // Android can kill the page's renderer to free memory (or it crashes).
+        // Without this handler that takes the whole app down; with it we show
+        // the "can't reach" card and build a fresh WebView.
+        onRenderProcessGone={(): void => {
+          web.current = null;
+          setFailed(true);
+          setGeneration((g) => g + 1);
+        }}
+        onContentProcessDidTerminate={(): void => web.current?.reload()}
         onHttpError={(e: WebViewHttpErrorEvent): void => {
           if (e.nativeEvent.statusCode >= 500) setFailed(true);
         }}
