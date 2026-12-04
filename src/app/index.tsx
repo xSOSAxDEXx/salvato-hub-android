@@ -1,6 +1,7 @@
 import { router, Stack } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Linking, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { ActivityIndicator, BackHandler, Linking, Pressable, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import type {
   WebViewHttpErrorEvent,
@@ -72,7 +73,8 @@ function HubView({ hubUrl }: { hubUrl: string }) {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
+    // The bottom inset is applied here: the hub's own tab bar then sits above Android's navigation bar.
+    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: c.background }}>
       <Stack.Screen options={{ title: 'Salvato Hub', headerRight: () => <LocationButton /> }} />
       {failed ? (
         <Screen>
@@ -97,7 +99,7 @@ function HubView({ hubUrl }: { hubUrl: string }) {
         ref={(r: unknown): void => {
           web.current = r as { goBack(): void; reload(): void } | null;
         }}
-        style={failed ? hidden : full}
+        style={[failed ? hidden : full, { backgroundColor: c.background }]}
         source={{ uri: hubUrl }}
         originWhitelist={[origin]}
         onShouldStartLoadWithRequest={allow}
@@ -125,13 +127,33 @@ function HubView({ hubUrl }: { hubUrl: string }) {
         thirdPartyCookiesEnabled={false}
         geolocationEnabled
         pullToRefreshEnabled
+        // No white flash: the WebView is painted the hub's background colour and a native
+        // spinner shows until the first page has drawn.
+        containerStyle={{ backgroundColor: c.background }}
+        startInLoadingState
+        renderLoading={(): ReactElement => (
+          <View style={[loading, { backgroundColor: c.background }]}>
+            <ActivityIndicator size="large" color={c.accent} accessibilityLabel="Loading the hub" />
+          </View>
+        )}
+        overScrollMode="content"
+        nestedScrollEnabled={false}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const full = { flex: 1 } as const;
 const hidden = { flex: 0, height: 0 } as const;
+const loading = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const;
 
 function Welcome() {
   return (

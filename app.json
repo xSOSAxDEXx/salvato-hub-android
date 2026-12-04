@@ -8,7 +8,7 @@
     "icon": "./assets/icon.png",
     "scheme": "salvatohub",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#F4F6F8",
+    "backgroundColor": "#F6F4EF",
     "android": {
       "package": "com.salvatohub.app",
       "versionCode": 2,
