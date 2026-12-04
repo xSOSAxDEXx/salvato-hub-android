@@ -72,12 +72,52 @@ jobs:
           name: salvato-hub-${{ github.run_number }}
           path: ${{ steps.apk.outputs.path }}
 
+  # Opens the APK on an Android emulator before anything is published: build 5 crashed on
+  # launch (R8 stripped WorkManager's database constructor) and nothing caught it.
+  launch-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: salvato-hub-${{ github.run_number }}
+
+      - name: Install, open, and check it is still running after 25 s
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r salvato-hub-${{ github.run_number }}.apk
+            adb logcat -c
+            adb shell monkey -p com.salvatohub.app -c android.intent.category.LAUNCHER 1
+            sleep 25
+            adb logcat -d -b crash | head -80
+            adb shell pidof com.salvatohub.app || (echo "::error::The app crashed on launch (crash log above)" && exit 1)
+
+  publish:
+    needs: launch-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: salvato-hub-${{ github.run_number }}
+
       - name: Publish as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "android-${{ github.run_number }}" \
-            "${{ steps.apk.outputs.path }}" \
+            "salvato-hub-${{ github.run_number }}.apk" \
             --prerelease \
             --target "${{ github.sha }}" \
             --title "Salvato Hub test build ${{ github.run_number }}" \
