@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 
-import type { Place } from '@/core/places';
+import { watchablePlaces, type Place } from '@/core/places';
 import type { Fix } from '@/store/app';
 
 /**
@@ -51,18 +51,16 @@ export async function recentFix(maxAgeMs = 5 * 60_000): Promise<Fix | null> {
   return pos ? toFix(pos) : null;
 }
 
-/** The circles to watch. The region id is the place id. */
+/** The circles to watch (valid places only, at most Android's 100). The region id is the place id. */
 export function regionsFor(places: Place[]): Location.LocationRegion[] {
-  return places
-    .filter((p) => !p.deleted)
-    .map((p) => ({
-      identifier: p.id,
-      latitude: p.latitude,
-      longitude: p.longitude,
-      radius: p.radiusMeters,
-      notifyOnEnter: true,
-      notifyOnExit: true,
-    }));
+  return watchablePlaces(places).map((p) => ({
+    identifier: p.id,
+    latitude: p.latitude,
+    longitude: p.longitude,
+    radius: p.radiusMeters,
+    notifyOnEnter: true,
+    notifyOnExit: true,
+  }));
 }
 
 /**

@@ -1,7 +1,11 @@
 import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
 import { checkHubUrl, normalizePairCode } from '../hubUrl';
 import { acknowledge, enqueue, MAX_AGE_MS, MAX_OUTBOX, nextBatch, retryDelayMs } from '../outbox';
+import { restoreState } from '../persisted';
 import {
+  cleanPlace,
+  MAX_GEOFENCES,
+  watchablePlaces,
   clampRadius,
   distanceMeters,
   distanceText,
@@ -210,5 +214,104 @@ describe('hub address', () => {
   it('normalizes pairing codes', () => {
     expect(normalizePairCode('ab12-cd34')).toBe('AB12CD34');
     expect(normalizePairCode('AB12 CD3')).toBeNull();
+  });
+});
+
+describe('places from the hub or storage', () => {
+  const good = {
+    id: 'p_abc123def',
+    name: ' Home ',
+    latitude: 43,
+    longitude: -71,
+    radiusMeters: 150,
+    updatedAt: T0,
+  };
+
+  it('keeps a good place and tidies it', () => {
+    expect(cleanPlace(good)).toEqual({ ...good, name: 'Home' });
+    expect(cleanPlace({ ...good, radiusMeters: 5 })?.radiusMeters).toBe(100);
+    expect(cleanPlace({ ...good, deleted: true })?.deleted).toBe(true);
+  });
+
+  it('drops places that would make Android refuse the list', () => {
+    expect(cleanPlace(null)).toBeNull();
+    expect(cleanPlace({ ...good, latitude: 123 })).toBeNull();
+    expect(cleanPlace({ ...good, longitude: 'east' })).toBeNull();
+    expect(cleanPlace({ ...good, latitude: 0, longitude: 0 })).toBeNull();
+    expect(cleanPlace({ ...good, id: '../x' })).toBeNull();
+    expect(cleanPlace({ ...good, name: '' })).toBeNull();
+    expect(cleanPlace({ ...good, radiusMeters: NaN })).toBeNull();
+  });
+
+  it('hands Android only live, valid places, at most 100', () => {
+    const many = Array.from({ length: 130 }, (_, i) =>
+      place(`p_${String(i).padStart(8, '0')}`, { latitude: 43 + i / 1000 }),
+    );
+    const bad = place('p_badbadbad', { latitude: 999 });
+    const gone = place('p_gonegone1', { deleted: true });
+    const w = watchablePlaces([bad, gone, ...many]);
+    expect(w).toHaveLength(MAX_GEOFENCES);
+    expect(w.some((p) => p.id === bad.id || p.id === gone.id)).toBe(false);
+  });
+});
+
+describe('restoring saved state', () => {
+  const save = (state: unknown, version = 1) => JSON.stringify({ state, version });
+
+  it('reads a normal save back', () => {
+    const r = restoreState(
+      save({
+        tracking: true,
+        places: [place('p_home00001')],
+        outbox: [{ id: 'g_1', kind: 'enter', placeId: 'p_home00001', placeName: 'Home', at: T0 }],
+        lastFix: { latitude: 43, longitude: -71, at: T0 },
+        connection: {
+          hubUrl: 'https://hub.example.ts.net',
+          deviceId: 'dev_1',
+          person: 'Sam',
+          deviceName: 'Pixel',
+        },
+        geo: { inside: { p_home00001: T0 }, registeredAt: null },
+      }),
+    );
+    expect(r?.version).toBe(1);
+    expect(r?.state.tracking).toBe(true);
+    expect(r?.state.places).toHaveLength(1);
+    expect(r?.state.outbox).toHaveLength(1);
+  });
+
+  it('returns null for unreadable saves instead of throwing', () => {
+    expect(restoreState(null)).toBeNull();
+    expect(restoreState('{"state": {"tracking": tr')).toBeNull();
+    expect(restoreState('[]')).toBeNull();
+    expect(restoreState('{"state": 5}')).toBeNull();
+  });
+
+  it('drops only the damaged fields', () => {
+    const r = restoreState(
+      save({
+        tracking: 'yes',
+        lastFix: { latitude: '43', longitude: -71, at: T0 },
+        places: [place('p_home00001'), { id: 'p_broken01', name: 7 }],
+        outbox: [
+          { id: 'g_1', kind: 'teleport', at: T0 },
+          { id: 'g_2', kind: 'exit', at: T0, placeId: 'p_home00001' },
+        ],
+        geo: { inside: { p_home00001: 'later' }, registeredAt: 'x' },
+        connection: {
+          hubUrl: 'http://cleartext.example',
+          deviceId: 'd',
+          person: 'p',
+          deviceName: 'n',
+        },
+        failures: -3,
+        mystery: 1,
+      }),
+    );
+    expect(r?.state).toEqual({
+      places: [place('p_home00001')],
+      outbox: [{ id: 'g_2', kind: 'exit', at: T0, placeId: 'p_home00001', placeName: '' }],
+      geo: { inside: {}, registeredAt: null },
+    });
   });
 });
