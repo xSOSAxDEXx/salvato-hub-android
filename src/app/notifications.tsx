@@ -80,7 +80,7 @@ export default function NotificationsScreen() {
         {background === false ? (
           <Body tone="danger">
             Android is limiting background work for this app, so alerts come only when you open it.
-            Set the app's battery use to “Unrestricted”.
+            Set the app’s battery use to “Unrestricted”.
           </Body>
         ) : (
           <Body muted>

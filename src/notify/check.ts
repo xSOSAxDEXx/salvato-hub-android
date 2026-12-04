@@ -22,6 +22,8 @@ export async function ensureChannels(): Promise<void> {
     await Notifications.setNotificationChannelAsync(kind, {
       name: CHANNELS[kind].name,
       description: CHANNELS[kind].description,
+      // eslint's import/namespace can't see this re-exported enum; TypeScript checks it.
+      // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
