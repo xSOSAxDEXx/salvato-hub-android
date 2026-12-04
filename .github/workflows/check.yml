@@ -38,6 +38,10 @@ jobs:
       - name: Typecheck, lint and test
         run: npm run check
 
+      # Report only (doesn't fail the run): known advisories in what ships in the APK.
+      - name: Security advisories (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high || true
+
       - name: Keep the lockfile for the next commit
         uses: actions/upload-artifact@v4
         with:
