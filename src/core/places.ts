@@ -126,3 +126,41 @@ export function placesAt(fix: LatLng & { accuracy?: number }, places: Place[]): 
   const slack = Math.min(fix.accuracy ?? 0, 100);
   return places.filter((p) => !p.deleted && distanceMeters(fix, p) <= p.radiusMeters + slack);
 }
+
+/** Android lets one app watch at most 100 circles. */
+export const MAX_GEOFENCES = 100;
+
+/**
+ * A place from the hub or from storage, checked: a well-formed id and name,
+ * real coordinates, a radius inside the limits. Anything else is null, so one
+ * bad place can't make Android refuse the whole list.
+ */
+export function cleanPlace(raw: unknown): Place | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const x = raw as Record<string, unknown>;
+  if (typeof x.id !== 'string' || !/^p_[a-z0-9]{6,24}$/.test(x.id)) return null;
+  if (typeof x.name !== 'string' || !x.name.trim()) return null;
+  const latitude = Number(x.latitude);
+  const longitude = Number(x.longitude);
+  const radius = Number(x.radiusMeters);
+  if (!validLatLng(latitude, longitude) || !Number.isFinite(radius)) return null;
+  const updatedAt = Number(x.updatedAt);
+  return {
+    id: x.id,
+    name: x.name.trim().slice(0, MAX_NAME),
+    latitude,
+    longitude,
+    radiusMeters: clampRadius(radius),
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
+    ...(x.deleted === true ? { deleted: true } : {}),
+  };
+}
+
+/** The places to hand to Android: live, valid, and no more than it accepts. */
+export function watchablePlaces(places: Place[]): Place[] {
+  return places
+    .filter((p) => !p.deleted)
+    .map(cleanPlace)
+    .filter((p): p is Place => p !== null)
+    .slice(0, MAX_GEOFENCES);
+}

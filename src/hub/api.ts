@@ -8,7 +8,7 @@
 import Constants from 'expo-constants';
 
 import type { Ping } from '@/core/engine';
-import type { Place } from '@/core/places';
+import { cleanPlace, type Place } from '@/core/places';
 
 export class HubError extends Error {
   constructor(
@@ -100,7 +100,7 @@ export async function sendPings(hubUrl: string, token: string, pings: Ping[]): P
 
 export async function getPlaces(hubUrl: string, token: string): Promise<Place[]> {
   const r = await request<{ places?: Place[] }>(hubUrl, '/api/location/places', { token });
-  return Array.isArray(r?.places) ? r.places.filter(isPlace) : [];
+  return Array.isArray(r?.places) ? cleanPlaces(r.places) : [];
 }
 
 export async function putPlaces(hubUrl: string, token: string, places: Place[]): Promise<Place[]> {
@@ -109,7 +109,7 @@ export async function putPlaces(hubUrl: string, token: string, places: Place[]):
     token,
     body: { places },
   });
-  return Array.isArray(r?.places) ? r.places.filter(isPlace) : places;
+  return Array.isArray(r?.places) ? cleanPlaces(r.places) : places;
 }
 
 /** Tells the hub to forget this phone. */
@@ -117,16 +117,7 @@ export function unpair(hubUrl: string, token: string): Promise<unknown> {
   return request(hubUrl, '/api/location/device', { method: 'DELETE', token });
 }
 
-/** Only well-formed places from the hub are used. */
-function isPlace(p: unknown): p is Place {
-  if (!p || typeof p !== 'object') return false;
-  const x = p as Record<string, unknown>;
-  return (
-    typeof x.id === 'string' &&
-    typeof x.name === 'string' &&
-    typeof x.latitude === 'number' &&
-    typeof x.longitude === 'number' &&
-    typeof x.radiusMeters === 'number' &&
-    typeof x.updatedAt === 'number'
-  );
+/** Only well-formed places from the hub are used (real coordinates, radius in range). */
+function cleanPlaces(list: unknown[]): Place[] {
+  return list.map(cleanPlace).filter((p): p is Place => p !== null);
 }
