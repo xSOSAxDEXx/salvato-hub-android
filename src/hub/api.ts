@@ -8,6 +8,7 @@
 import Constants from 'expo-constants';
 
 import type { Ping } from '@/core/engine';
+import { cleanPairReply } from '@/core/hubUrl';
 import { cleanNoticePage, type NoticePage } from '@/core/notices';
 import { cleanPlace, type Place } from '@/core/places';
 
@@ -53,15 +54,21 @@ async function request<T>(
       credentials: 'omit',
     });
   } catch {
-    throw new HubError('Could not reach the hub. Is Tailscale on?', 0);
-  } finally {
     clearTimeout(timer);
+    throw new HubError('Could not reach the hub. Is Tailscale on?', 0);
   }
+  // The timeout also covers reading the body: a hub that sends headers and then stalls would otherwise hang
+  // this call forever, and with it every later check and ping flush in this process (they run one at a time).
   let data: unknown = null;
   try {
     data = await res.json();
   } catch {
-    // Some answers have no body.
+    // Some answers have no body; a stalled one is cut off by the timer.
+    if (ctrl.signal.aborted) {
+      throw new HubError('The hub stopped answering. Try again in a minute.', 0);
+    }
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
     const msg =
@@ -76,8 +83,8 @@ async function request<T>(
 export type PairResult = { deviceId: string; token: string; person: string };
 
 /** Trades a one-time code from the hub (Settings → Devices → Pair a phone) for a device token. */
-export function pair(hubUrl: string, code: string, deviceName: string): Promise<PairResult> {
-  return request<PairResult>(hubUrl, '/api/location/pair', {
+export async function pair(hubUrl: string, code: string, deviceName: string): Promise<PairResult> {
+  const r = await request<unknown>(hubUrl, '/api/location/pair', {
     method: 'POST',
     body: {
       code,
@@ -87,6 +94,9 @@ export function pair(hubUrl: string, code: string, deviceName: string): Promise<
       version: Constants.expoConfig?.version ?? '0',
     },
   });
+  const clean = cleanPairReply(r);
+  if (!clean) throw new HubError('The hub gave an unexpected answer.', 0);
+  return clean;
 }
 
 /** Sends pings; the hub answers with the ids it stored (repeats included). */

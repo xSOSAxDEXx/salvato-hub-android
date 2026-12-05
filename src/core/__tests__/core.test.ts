@@ -1,5 +1,5 @@
 import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
-import { checkHubUrl, normalizePairCode } from '../hubUrl';
+import { checkHubUrl, cleanPairReply, normalizePairCode } from '../hubUrl';
 import {
   CHANNELS,
   cleanNoticePage,
@@ -223,6 +223,24 @@ describe('hub address', () => {
   it('normalizes pairing codes', () => {
     expect(normalizePairCode('ab12-cd34')).toBe('AB12CD34');
     expect(normalizePairCode('AB12 CD3')).toBeNull();
+  });
+
+  it('checks the pairing reply before anything is saved', () => {
+    const token = 'a'.repeat(43);
+    expect(cleanPairReply({ deviceId: 'dev_0123456789ab', token, person: ' Alex ' })).toEqual({
+      deviceId: 'dev_0123456789ab',
+      token,
+      person: 'Alex',
+    });
+    // a missing or very long name no longer pairs and then unpairs at the next launch
+    expect(cleanPairReply({ deviceId: 'dev_1', token })?.person).toBe('Someone');
+    expect(
+      cleanPairReply({ deviceId: 'dev_1', token, person: 'x'.repeat(200) })?.person,
+    ).toHaveLength(80);
+    expect(cleanPairReply({ deviceId: 'dev_1', token: 'short' })).toBeNull();
+    expect(cleanPairReply({ token })).toBeNull();
+    expect(cleanPairReply({ deviceId: 'dev 1<', token })).toBeNull();
+    expect(cleanPairReply(null)).toBeNull();
   });
 });
 

@@ -31,3 +31,21 @@ export function normalizePairCode(input: string): string | null {
   const code = input.toUpperCase().replace(/[\s-]/g, '');
   return /^[A-Z0-9]{8}$/.test(code) ? code : null;
 }
+
+/**
+ * The hub's answer to a pairing code, checked before anything is saved. The
+ * same limits as the saved-state check (persisted.ts): a reply that would
+ * fail it on the next launch (a missing or very long name) used to pair,
+ * then silently unpair at the next start while the token stayed in the
+ * keystore.
+ */
+export function cleanPairReply(
+  r: unknown,
+): { deviceId: string; token: string; person: string } | null {
+  if (!r || typeof r !== 'object') return null;
+  const { deviceId, token, person } = r as Record<string, unknown>;
+  if (typeof deviceId !== 'string' || !/^[\w-]{1,80}$/.test(deviceId)) return null;
+  if (typeof token !== 'string' || !/^[\w-]{20,200}$/.test(token)) return null;
+  const name = typeof person === 'string' ? person.trim().slice(0, 80) : '';
+  return { deviceId, token, person: name || 'Someone' };
+}
