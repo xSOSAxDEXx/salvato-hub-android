@@ -25,12 +25,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      # No lockfile is committed yet (the repo was set up without network
-      # access); `npm install` resolves from package.json and `expo install
-      # --check` fails the run if any version doesn't suit the Expo SDK.
+      # Installs exactly what package-lock.json pins (fails if it is out of
+      # step with package.json). `expo install --check` then fails the run if
+      # any version doesn't suit the Expo SDK.
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Versions match the Expo SDK
         run: npx expo install --check
@@ -41,9 +42,3 @@ jobs:
       # Report only (doesn't fail the run): known advisories in what ships in the APK.
       - name: Security advisories (runtime dependencies)
         run: npm audit --omit=dev --audit-level=high || true
-
-      - name: Keep the lockfile for the next commit
-        uses: actions/upload-artifact@v4
-        with:
-          name: package-lock
-          path: package-lock.json

@@ -42,7 +42,7 @@ Android geofence ─▶ src/geo/task.ts ─▶ src/geo/handle.ts ─▶ src/core
 ## Develop
 
 ```bash
-npm install
+npm ci             # exactly the versions in package-lock.json
 npm run check      # typecheck + lint + prettier + jest
 npm run android    # dev build on a connected phone
 ```
