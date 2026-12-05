@@ -30,23 +30,26 @@ export async function ensureChannels(): Promise<void> {
   channelsReady = true;
 }
 
-let checking: Promise<number> | null = null;
+/** shown: alerts put on screen. waiting: new alerts held back because notifications are off. */
+export type CheckResult = { shown: number; waiting: number };
 
-/** Checks the hub once. Resolves with how many alerts were shown. */
-export function checkNotices(): Promise<number> {
+let checking: Promise<CheckResult> | null = null;
+
+/** Checks the hub once. */
+export function checkNotices(): Promise<CheckResult> {
   checking ??= doCheck()
-    .catch(() => 0)
+    .catch(() => ({ shown: 0, waiting: 0 }))
     .finally(() => {
       checking = null;
     });
   return checking;
 }
 
-async function doCheck(): Promise<number> {
+async function doCheck(): Promise<CheckResult> {
   await loaded();
   const conn = useApp.getState().connection;
   const token = conn ? await getToken().catch(() => null) : null;
-  if (!conn || !token) return 0;
+  if (!conn || !token) return { shown: 0, waiting: 0 };
   const cursor = useApp.getState().noticeCursor;
   let page: NoticePage;
   try {
@@ -54,13 +57,23 @@ async function doCheck(): Promise<number> {
   } catch (e) {
     if (e instanceof HubError && e.revoked)
       await disconnectLocally('The hub no longer recognizes this phone. Pair again.');
-    return 0;
+    return { shown: 0, waiting: 0 };
   }
   const got = page;
   // First fetch (no cursor): take the hub's number, show nothing.
   const fresh = cursor === null ? [] : got.notices.filter((x) => x.n > cursor);
   let shown = 0;
-  if (fresh.length && (await Notifications.getPermissionsAsync()).granted) {
+  if (fresh.length) {
+    // Notifications off: keep the cursor where it is, so these alerts show once they're allowed again
+    // instead of being used up unseen.
+    const allowed = await Notifications.getPermissionsAsync().then(
+      (p) => p.granted,
+      () => false,
+    );
+    if (!allowed) {
+      useApp.getState().update(() => ({ noticesCheckedAt: Date.now() }));
+      return { shown: 0, waiting: fresh.length };
+    }
     await ensureChannels();
     for (const s of noticesToShow(fresh)) {
       await Notifications.scheduleNotificationAsync({
@@ -75,5 +88,5 @@ async function doCheck(): Promise<number> {
     noticeCursor: nextCursor(st.noticeCursor, got),
     noticesCheckedAt: Date.now(),
   }));
-  return shown;
+  return { shown, waiting: 0 };
 }

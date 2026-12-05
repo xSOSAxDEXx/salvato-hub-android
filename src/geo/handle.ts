@@ -12,7 +12,18 @@ let queue: Promise<void> = Promise.resolve();
 
 /** Handles one arrive/leave from Android: works out the ping, queues it, sends it. */
 export function handleGeoEvent(event: GeoEvent): Promise<void> {
-  queue = queue.then(() => handleOne(event)).catch(() => {});
+  // A failure is shown on the Location screen (lastError) instead of vanishing; the queue carries on with the next event.
+  queue = queue
+    .then(() => handleOne(event))
+    .catch((e: unknown) => {
+      useApp.getState().patch({
+        lastError:
+          `An arrive/leave couldn't be handled: ${e instanceof Error ? e.message : String(e)}`.slice(
+            0,
+            200,
+          ),
+      });
+    });
   return queue;
 }
 
