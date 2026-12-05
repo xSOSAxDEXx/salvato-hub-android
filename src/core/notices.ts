@@ -14,6 +14,8 @@ export const NOTICE_KINDS = [
   'pay',
   'billsDue',
   'billsSoon',
+  'digest',
+  'system',
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -29,6 +31,8 @@ export const CHANNELS: Record<NoticeKind, { name: string; description: string }>
   pay: { name: 'Paychecks and deposits', description: 'Pay added and bank deposits' },
   billsDue: { name: 'Bills due today', description: 'Unpaid bills on their due date' },
   billsSoon: { name: 'Bills coming up', description: 'Three days before a bill is due' },
+  digest: { name: 'Sunday week ahead', description: 'Your events and chores for the coming week' },
+  system: { name: 'Hub health', description: 'Backup failed, email check missing, disk low' },
 };
 
 /** Shown one by one up to this many; more than that becomes one summary. */

@@ -34,6 +34,9 @@ type Data = {
   /** The last hub alert number this phone has seen (null: not fetched yet). */
   noticeCursor: number | null;
   noticesCheckedAt: number | null;
+  /** When the hub last answered, and when this phone last said it couldn't (core/hubDown.ts). */
+  hubOkAt: number | null;
+  hubDownAlertedAt: number | null;
 };
 
 type Actions = {
@@ -57,6 +60,8 @@ export const INITIAL: Data = {
   placesSyncedAt: null,
   noticeCursor: null,
   noticesCheckedAt: null,
+  hubOkAt: null,
+  hubDownAlertedAt: null,
 };
 
 type Saved = Data & Actions;

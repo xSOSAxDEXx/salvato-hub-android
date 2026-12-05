@@ -117,12 +117,17 @@ number `after`, oldest first, at most 30 a call:
   the hub's newest number (hub restored), the answer is the same as without
   `after`; the app starts again from `next`.
 - `kind`: `family`, `chat`, `polls`, `tasks`, `pay`, `billsDue`,
-  `billsSoon`. The hub has already applied the person's choices (hub
+  `billsSoon`, `digest` (Sunday "your week", hub v0.31), `system` (hub
+  health, house admin only, hub v0.31). The app drops kinds it doesn't
+  know, so a new kind needs an app update. The hub has already applied the person's choices (hub
   Settings → Notifications) and roles (money kinds go to parents only).
 - The app checks about every 15 minutes in the background
   (`expo-background-task`), when it comes to the front, and after an
   arrive/leave ping, and shows each alert as a local notification on the
   Android channel named after its kind. No push service is involved.
+- When checks have failed for 24 hours, the app shows one "Can't reach
+  the home hub" notification (channel `hubDown`), once per outage; the hub
+  can't report its own outage.
 
 ## Places
 

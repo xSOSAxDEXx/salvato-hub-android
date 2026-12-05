@@ -1,5 +1,6 @@
 import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
 import { checkHubUrl, normalizePairCode } from '../hubUrl';
+import { HUB_DOWN_MS, shouldAlertHubDown } from '../hubDown';
 import {
   CHANNELS,
   cleanNoticePage,
@@ -338,6 +339,27 @@ describe('locate helpers', () => {
   });
 });
 
+describe('hub down', () => {
+  it('alerts once per outage, after a day', () => {
+    expect(shouldAlertHubDown({ hubOkAt: null, hubDownAlertedAt: null }, T0)).toBe(false);
+    expect(shouldAlertHubDown({ hubOkAt: T0, hubDownAlertedAt: null }, T0 + HUB_DOWN_MS - 1)).toBe(
+      false,
+    );
+    expect(shouldAlertHubDown({ hubOkAt: T0, hubDownAlertedAt: null }, T0 + HUB_DOWN_MS)).toBe(
+      true,
+    );
+    const alerted = T0 + HUB_DOWN_MS;
+    expect(
+      shouldAlertHubDown({ hubOkAt: T0, hubDownAlertedAt: alerted }, alerted + 5 * HUB_DOWN_MS),
+    ).toBe(false);
+    // back up, then down again for a day: a new outage
+    const back = alerted + 3600e3;
+    expect(
+      shouldAlertHubDown({ hubOkAt: back, hubDownAlertedAt: alerted }, back + HUB_DOWN_MS),
+    ).toBe(true);
+  });
+});
+
 describe('hub alerts', () => {
   const page = (next: number, notices: unknown[]) => ({ next, notices });
   const n = (num: number, kind = 'chat', title = `Alert ${num}`) => ({
@@ -346,6 +368,11 @@ describe('hub alerts', () => {
     kind,
     title,
     body: 'Body',
+  });
+
+  it('knows the v0.31 kinds', () => {
+    const p = cleanNoticePage(page(3, [n(2, 'digest'), n(3, 'system'), n(1, 'nonsense')]));
+    expect(p?.notices.map((x) => x.kind)).toEqual(['digest', 'system']);
   });
 
   it('keeps only well-formed notices, oldest first', () => {
