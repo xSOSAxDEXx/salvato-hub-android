@@ -1,4 +1,5 @@
-import { router, Stack } from 'expo-router';
+import Feather from '@expo/vector-icons/Feather';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, BackHandler, Linking, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,7 +16,7 @@ import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
  * The app opens straight into the full hub (Today, House, Calendar, Bills,
  * Money, Photos, Chat…), the same pages the family uses in a browser, served
  * by the hub on the OptiPlex. Location runs in the background; its settings
- * are one tap away (📍 in the header).
+ * are one tap away (the pin in the header; the bell opens notifications).
  *
  * The page signs in the hub's own way (approved device + PIN). This app's
  * location token is never given to it. Links that leave the hub open in the
@@ -23,16 +24,23 @@ import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
  */
 export default function Home() {
   const hubUrl = useApp((s) => s.connection?.hubUrl);
-  return hubUrl ? <HubView hubUrl={hubUrl} /> : <Welcome />;
+  // `open=notify` (the Notifications screen's "Choose alerts"): show the hub's Settings → Notifications.
+  const { open } = useLocalSearchParams<{ open?: string }>();
+  return hubUrl ? (
+    <HubView hubUrl={hubUrl} open={open === 'notify' ? 'notify' : null} />
+  ) : (
+    <Welcome />
+  );
 }
 
+/** Line icons (Feather), matching the hub's own icon style. */
 function HeaderIcon({
   label,
   icon,
   to,
 }: {
   label: string;
-  icon: string;
+  icon: 'bell' | 'map-pin';
   to: '/location' | '/notifications';
 }) {
   const c = useColors();
@@ -43,7 +51,7 @@ function HeaderIcon({
       onPress={() => router.push(to)}
       hitSlop={8}
       style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: 20, color: c.text }}>{icon}</Text>
+      <Feather name={icon} size={22} color={c.text} />
     </Pressable>
   );
 }
@@ -51,22 +59,36 @@ function HeaderIcon({
 function LocationButton() {
   return (
     <View style={{ flexDirection: 'row' }}>
-      <HeaderIcon label="Notifications" icon="🔔" to="/notifications" />
-      <HeaderIcon label="Location and places" icon="📍" to="/location" />
+      <HeaderIcon label="Notifications" icon="bell" to="/notifications" />
+      <HeaderIcon label="Location and places" icon="map-pin" to="/location" />
     </View>
   );
 }
 
-function HubView({ hubUrl }: { hubUrl: string }) {
+type Web = { goBack(): void; reload(): void; injectJavaScript(js: string): void };
+
+function HubView({ hubUrl, open }: { hubUrl: string; open: 'notify' | null }) {
   const c = useColors();
   // A plain callback ref: a typed ref would make TypeScript infer the WebView's
   // props generic from it and reject every prop.
-  const web = useRef<{ goBack(): void; reload(): void } | null>(null);
+  const web = useRef<Web | null>(null);
   const canGoBack = useRef(false);
   const [failed, setFailed] = useState(false);
   // Bumped to rebuild the WebView from scratch (after Android kills its renderer).
   const [generation, setGeneration] = useState(0);
   const origin = new URL(hubUrl).origin;
+  // The first page load can carry the link; later requests go to the page already open.
+  const [startUrl] = useState(() => {
+    if (!open) return hubUrl;
+    const u = new URL(hubUrl);
+    u.hash = open;
+    return u.toString(); // https://hub/#notify: same origin, so the page itself opens it
+  });
+  useEffect(() => {
+    if (!open) return;
+    web.current?.injectJavaScript(`location.hash = ${JSON.stringify(open)}; true;`);
+    router.setParams({ open: undefined });
+  }, [open]);
 
   // Android back button: back within the hub first, then leave the app.
   useEffect(() => {
@@ -114,10 +136,10 @@ function HubView({ hubUrl }: { hubUrl: string }) {
       <WebView
         key={generation}
         ref={(r: unknown): void => {
-          web.current = r as { goBack(): void; reload(): void } | null;
+          web.current = r as Web | null;
         }}
         style={[failed ? hidden : full, { backgroundColor: c.background }]}
-        source={{ uri: hubUrl }}
+        source={{ uri: startUrl }}
         originWhitelist={[origin]}
         onShouldStartLoadWithRequest={allow}
         onNavigationStateChange={(s: WebViewNavigation): void => {
