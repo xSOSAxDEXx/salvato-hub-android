@@ -52,8 +52,14 @@ export default function NotificationsScreen() {
     setBusy(true);
     setNote(null);
     try {
-      const n = await checkNotices();
-      setNote(n ? `${n} new alert${n === 1 ? '' : 's'}.` : 'Nothing new.');
+      const { shown, waiting } = await checkNotices();
+      setNote(
+        waiting
+          ? `${waiting} alert${waiting === 1 ? ' is' : 's are'} waiting. Allow notifications to see ${waiting === 1 ? 'it' : 'them'}.`
+          : shown
+            ? `${shown} new alert${shown === 1 ? '' : 's'}.`
+            : 'Nothing new.',
+      );
     } finally {
       setBusy(false);
     }

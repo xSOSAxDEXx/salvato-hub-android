@@ -12,8 +12,10 @@ name: Android preview build
 on:
   workflow_dispatch:
 
+# Read-only by default: the build job runs dependency install scripts. Only `publish` can write
+# (it creates the release).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-preview
@@ -89,13 +91,15 @@ jobs:
         with:
           name: salvato-hub-${{ github.run_number }}
 
-      - name: Install, open, and check it is still running after 25 s
-        uses: reactivecircus/android-emulator-runner@v2
+      # Pinned to a commit (v2.38.0), not a moving tag: this step runs with the emulator and the APK.
+      - name: Install, open, check it is still running, then open the Notifications screen
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
+          # The runner passes each line to sh on its own, so every check is one line.
           script: |
             adb install -r salvato-hub-${{ github.run_number }}.apk
             adb logcat -c
@@ -103,10 +107,17 @@ jobs:
             sleep 25
             adb logcat -d -b crash | head -80
             adb shell pidof com.salvatohub.app || (echo "::error::The app crashed on launch (crash log above)" && exit 1)
+            adb shell am start -W -a android.intent.action.VIEW -d "salvatohub://notifications" com.salvatohub.app
+            sleep 8
+            adb logcat -d -b crash | head -80
+            adb shell pidof com.salvatohub.app || (echo "::error::The app crashed opening Notifications (crash log above)" && exit 1)
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb shell cat /sdcard/ui.xml | grep -q "Hub alerts" || (echo "::error::The Notifications screen did not show" && adb shell cat /sdcard/ui.xml | head -c 3000 && exit 1)
 
   publish:
     needs: launch-test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
     steps:
       - uses: actions/download-artifact@v4
         with:

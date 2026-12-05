@@ -29,8 +29,7 @@ export default function Connect() {
     const name = deviceName.trim().slice(0, 40) || 'Android phone';
     setBusy(true);
     try {
-      const r = await pair(u.url, c, name);
-      if (!r?.token || !r.deviceId) throw new HubError('The hub gave an unexpected answer.', 0);
+      const r = await pair(u.url, c, name); // checked: id, token and name (cleanPairReply)
       await setToken(r.token);
       useApp.getState().patch({
         connection: { hubUrl: u.url, deviceId: r.deviceId, person: r.person, deviceName: name },
@@ -60,8 +59,19 @@ export default function Connect() {
           style: 'destructive',
           onPress: async () => {
             const token = await getToken().catch(() => null);
-            if (connection && token) await unpair(connection.hubUrl, token).catch(() => {});
+            let forgot = true;
+            if (connection && token)
+              forgot = await unpair(connection.hubUrl, token).then(
+                () => true,
+                // 401: the hub already forgot it. Anything else (offline, hub down): it is still listed there.
+                (e) => e instanceof HubError && e.revoked,
+              );
             await disconnectLocally();
+            if (!forgot)
+              Alert.alert(
+                'Disconnected on this phone',
+                "The hub couldn't be reached, so it still lists this phone. Remove it on the hub: Settings → Family location → Devices.",
+              );
             router.back();
           },
         },

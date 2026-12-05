@@ -1,17 +1,19 @@
 # Hub location API (contract)
 
-What the Salvato Hub server provides for this app and for OwnTracks.
-The app is built to this; the hub side (`salvato-home-hub`) is built to
-match. Change both together.
+What the Salvato Hub server provides for this app and for OwnTracks. The
+hub keeps the same file as `docs/location-api.md` (`salvato-home-hub`),
+implemented in `routes/location.js`. Change both repos together; the hub
+file is the reference. This app sends pings in batches of 50 (under the
+hub's limit of 100).
 
 All endpoints are under `/api/location/`, are reached over HTTPS through
 Tailscale (`https://<hub>.<tailnet>.ts.net`), and require the hub's
-`X-Hub: 1` header. **The hub's host-name check must accept the Tailscale
-name** (read from `data\tailscale-url.txt`), or every call is refused.
+`X-Hub: 1` header. The hub's host-name check already accepts `*.ts.net`.
+Pairing screens show the address from `data\tailscale-url.txt`.
 
 ## Devices and tokens
 
-- A parent or the admin opens **Settings → Devices → Pair a phone**, picks
+- A parent or the admin opens **Settings → Family location → Pair a phone**, picks
   the person, and gets an 8-character code (A–Z, 0–9). The code works
   **once**, for **10 minutes**, and is stored hashed.
 - Pairing returns a **device token**: 32 random bytes, base64url. The hub
@@ -21,8 +23,10 @@ name** (read from `data\tailscale-url.txt`), or every call is refused.
   the main hub app (the in-app hub screen signs in the normal way).
 - Revoking a device on the Devices page makes its next call answer 401;
   the app then forgets the token and asks to pair again.
-- Pair attempts are rate-limited (5 per minute per address; a code is
-  burned after 5 wrong tries).
+- Pair attempts are rate-limited: 10 per 10 minutes per address (then
+  `429 { "error": "Too many tries. Wait a few minutes." }`). A code is
+  8 characters from 36 (about 2.8 × 10¹² values), used once and expires in
+  10 minutes, so guessing within that limit is not practical.
 
 ### `POST /api/location/pair`
 
@@ -47,7 +51,8 @@ Bearer token. The hub forgets this device. → `204`
 
 ### `POST /api/location/pings`
 
-Bearer token. Up to 50 pings, oldest first:
+Bearer token. Up to 100 pings a request (more are ignored, so send them in
+batches of 100 at most), oldest first. Body limit 256 KB:
 
 ```json
 {
@@ -96,34 +101,6 @@ their own phone and can pause. Adults' place-level presence ("Home",
 locations are visible to parents and the admin only. Exact coordinates
 and the log are for parents and the admin.
 
-## Notifications
-
-### `GET /api/location/notices?after=<n>`
-
-Bearer token. The alerts the hub has for this phone's person since notice
-number `after`, oldest first, at most 30 a call:
-
-```json
-{
-  "notices": [
-    { "n": 41, "at": 1764850000000, "kind": "chat", "title": "Alex", "body": "Dinner at 6" }
-  ],
-  "next": 41
-}
-```
-
-- Without `after` (just paired, or just updated): only `next`, no backlog.
-- Keep `next` and send it as `after` next time. If `after` is larger than
-  the hub's newest number (hub restored), the answer is the same as without
-  `after`; the app starts again from `next`.
-- `kind`: `family`, `chat`, `polls`, `tasks`, `pay`, `billsDue`,
-  `billsSoon`. The hub has already applied the person's choices (hub
-  Settings → Notifications) and roles (money kinds go to parents only).
-- The app checks about every 15 minutes in the background
-  (`expo-background-task`), when it comes to the front, and after an
-  arrive/leave ping, and shows each alert as a local notification on the
-  Android channel named after its kind. No push service is involved.
-
 ## Places
 
 Household-wide, shared by every phone and by OwnTracks.
@@ -146,13 +123,43 @@ Household-wide, shared by every phone and by OwnTracks.
   full merged list. Radius 100–2000 m, name ≤ 40 chars, ≤ 20 places.
   Removed places stay as `deleted: true` for 30 days so every phone hears.
 
+## Notifications (v0.27)
+
+### `GET /api/location/notices?after=<n>`
+
+Bearer token. The alerts the hub has for this phone's person since notice
+number `after`, oldest first, at most 30 a call:
+
+```json
+{
+  "notices": [
+    { "n": 41, "at": 1764850000000, "kind": "chat", "title": "Alex", "body": "Dinner at 6" }
+  ],
+  "next": 41
+}
+```
+
+- Call without `after` (a newly paired phone) to get just `next`: no backlog.
+- Paging: when 30 come back, `next` is the 30th one's `n`; call again with
+  it to get the rest. Fewer than 30 means you're caught up (`next` is the
+  hub's newest number).
+- Keep `next` and send it as `after` on the next call. If `after` is larger
+  than the hub's newest number (the hub was restored), the answer is the
+  same as without `after`.
+- `kind`: `family` (arrived/left), `chat`, `polls`, `tasks`, `pay`
+  (paychecks and deposits, parents only), `billsDue`, `billsSoon` (parents
+  only). The hub already applied the person's choices
+  (Settings → Notifications) and roles.
+- The app checks about every 15 minutes in the background and whenever it
+  opens; Android may stretch that when the phone is idle.
+
 ## OwnTracks (iPhone)
 
 An iPhone uses the free OwnTracks app in **HTTP** mode:
 
 - URL: `https://<hub>.<tailnet>.ts.net/api/location/owntracks`
 - Authentication: on; username = the person's name, password = a device
-  token made on the Devices page with **Pair OwnTracks** (shown once).
+  token made with **Pair a phone → iPhone: OwnTracks** (shown once).
 - Mode: Significant changes (good battery).
 - OwnTracks can't send `X-Hub`; this one endpoint is exempt and accepts
   only HTTP Basic with a valid OwnTracks token.
@@ -161,3 +168,17 @@ An iPhone uses the free OwnTracks app in **HTTP** mode:
   for the place with that name. Answer `[]`.
 - `GET /api/location/owntracks/waypoints.otrw` (same auth): the places as
   an OwnTracks waypoints file, to import under Regions.
+
+## Signed-in endpoints (the web app)
+
+Normal hub session (approved device + PIN):
+
+- `GET /api/location/presence` → `{ presence: [...], myDevices: <n> }`: presence filtered for the viewer as above; `myDevices` is how many paired phones (app or OwnTracks, not revoked) the viewer has.
+- `GET /api/location/log?member=<id>&days=7` → `{ log: [...] }`: arrive/leave log (parents, or your own), 1–30 days.
+- `POST /api/location/share { latitude, longitude, accuracy }` → `{ ok, placeName }`: "Share my location now" from the browser.
+- `PUT /api/location/places { places }` (parents): same merge as the phone endpoint.
+- `POST /api/location/import <Punchd export JSON>` (parents) → `{ places, added, updated }`: places with a matching name are updated, others added. The same import runs for files dropped in `data\placedrop\` (moved to `done\` or `bad\`); from v0.28 each import is all-or-nothing.
+- `POST /api/location/codes { member, kind: "app" | "owntracks" }` (parents): a pairing code, or OwnTracks settings with a token shown once.
+- `GET /api/location/devices`, `DELETE /api/location/devices/<id>` (parents): list and remove paired phones.
+
+Live updates: open `/api/stream` connections get `{"coll":"presence","id":<member>,"doc":<view>}` lines, filtered per viewer.
