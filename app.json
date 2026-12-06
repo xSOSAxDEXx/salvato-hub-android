@@ -3,7 +3,7 @@
     "name": "Salvato Hub",
     "slug": "salvato-hub",
     "description": "The Salvato Home Hub on your phone, with arrive/leave pings, last known location and hub alerts.",
-    "version": "0.3.3",
+    "version": "0.3.4",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "salvatohub",
@@ -11,7 +11,7 @@
     "backgroundColor": "#F6F4EF",
     "android": {
       "package": "com.salvatohub.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#1F5F8B"
