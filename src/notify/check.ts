@@ -7,6 +7,12 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import {
+  HUB_DOWN_CHANNEL,
+  HUB_DOWN_CHANNEL_TEXT,
+  hubDownText,
+  shouldAlertHubDown,
+} from '@/core/hubDown';
 import { CHANNELS, NOTICE_KINDS, nextCursor, noticesToShow, type NoticePage } from '@/core/notices';
 import { getNotices, HubError } from '@/hub/api';
 import { disconnectLocally } from '@/hub/sync';
@@ -27,6 +33,12 @@ export async function ensureChannels(): Promise<void> {
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
+  await Notifications.setNotificationChannelAsync(HUB_DOWN_CHANNEL, {
+    name: HUB_DOWN_CHANNEL_TEXT.name,
+    description: HUB_DOWN_CHANNEL_TEXT.description,
+    // eslint-disable-next-line import/namespace
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
   channelsReady = true;
 }
 
@@ -55,9 +67,11 @@ async function doCheck(): Promise<CheckResult> {
   try {
     page = await getNotices(conn.hubUrl, token, cursor);
   } catch (e) {
-    if (e instanceof HubError && e.revoked)
+    if (e instanceof HubError && e.revoked) {
       await disconnectLocally('The hub no longer recognizes this phone. Pair again.');
-    return { shown: 0, waiting: 0 };
+      return { shown: 0, waiting: 0 };
+    }
+    return hubDown(e instanceof HubError ? e.status : 0);
   }
   const got = page;
   // First fetch (no cursor): take the hub's number, show nothing.
@@ -71,7 +85,8 @@ async function doCheck(): Promise<CheckResult> {
       () => false,
     );
     if (!allowed) {
-      useApp.getState().update(() => ({ noticesCheckedAt: Date.now() }));
+      // The hub did answer, so this isn't an outage.
+      useApp.getState().update(() => ({ noticesCheckedAt: Date.now(), hubOkAt: Date.now() }));
       return { shown: 0, waiting: fresh.length };
     }
     await ensureChannels();
@@ -87,6 +102,30 @@ async function doCheck(): Promise<CheckResult> {
   useApp.getState().update((st) => ({
     noticeCursor: nextCursor(st.noticeCursor, got),
     noticesCheckedAt: Date.now(),
+    hubOkAt: Date.now(),
   }));
   return { shown, waiting: 0 };
+}
+
+/**
+ * A failed check: after a day without alerts from the hub, say so once (core/hubDown.ts).
+ * `status` 0 is no answer at all; anything else is an answer that wasn't alerts.
+ */
+async function hubDown(status: number): Promise<CheckResult> {
+  const none = { shown: 0, waiting: 0 };
+  const now = Date.now();
+  if (!shouldAlertHubDown(useApp.getState(), now)) return none;
+  const allowed = await Notifications.getPermissionsAsync().then(
+    (p) => p.granted,
+    () => false,
+  );
+  if (!allowed) return none;
+  await ensureChannels();
+  await Notifications.scheduleNotificationAsync({
+    identifier: `hub-down-${now}`,
+    content: hubDownText(status),
+    trigger: Platform.OS === 'android' ? { channelId: HUB_DOWN_CHANNEL } : null,
+  });
+  useApp.getState().update(() => ({ hubDownAlertedAt: now }));
+  return { shown: 1, waiting: 0 };
 }

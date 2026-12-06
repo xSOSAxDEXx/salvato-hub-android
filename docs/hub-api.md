@@ -146,12 +146,23 @@ number `after`, oldest first, at most 30 a call:
 - Keep `next` and send it as `after` on the next call. If `after` is larger
   than the hub's newest number (the hub was restored), the answer is the
   same as without `after`.
-- `kind`: `family` (arrived/left), `chat`, `polls`, `tasks`, `pay`
-  (paychecks and deposits, parents only), `billsDue`, `billsSoon` (parents
-  only). The hub already applied the person's choices
-  (Settings → Notifications) and roles.
+- `kind` (hub v0.33): `family` (arrived/left), `chat`, `polls`, `tasks`,
+  `pay` (paychecks and deposits, parents only), `billsDue`, `billsSoon`
+  (parents only), `digest` (Sunday "your week"), `system` (hub health,
+  house admin only), `security` (new phones, invites used, first sign-in
+  on a device; admin and parents). The hub already applied the person's
+  choices (Settings → Notifications) and roles.
+- The app drops kinds it doesn't know (the cursor still moves past them),
+  so a new kind needs an app update. `security` is sent as `family` unless
+  the call lists it in `kinds=` (comma-separated, e.g.
+  `?after=40&kinds=family,chat,security`), because apps up to 0.3.x don't
+  know it.
 - The app checks about every 15 minutes in the background and whenever it
   opens; Android may stretch that when the phone is idle.
+- When checks have failed for 24 hours, the app shows one notification on
+  channel `hubDown`, once per outage ("Can't reach the home hub", or "The
+  hub answered with an error" when it answered but not usefully); the hub
+  can't report its own outage.
 
 ## OwnTracks (iPhone)
 

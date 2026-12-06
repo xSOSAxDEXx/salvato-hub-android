@@ -1,5 +1,6 @@
 import { applyEvent, EMPTY_GEO_STATE, insideFromFix, pruneInside, SYNC_WINDOW_MS } from '../engine';
 import { checkHubUrl, cleanPairReply, normalizePairCode } from '../hubUrl';
+import { HUB_DOWN_MS, hubDownText, lastHubOk, shouldAlertHubDown } from '../hubDown';
 import {
   CHANNELS,
   cleanNoticePage,
@@ -356,6 +357,52 @@ describe('locate helpers', () => {
   });
 });
 
+describe('hub down', () => {
+  it('alerts once per outage, after a day', () => {
+    expect(shouldAlertHubDown({ hubOkAt: null, hubDownAlertedAt: null }, T0)).toBe(false);
+    expect(shouldAlertHubDown({ hubOkAt: T0, hubDownAlertedAt: null }, T0 + HUB_DOWN_MS - 1)).toBe(
+      false,
+    );
+    expect(shouldAlertHubDown({ hubOkAt: T0, hubDownAlertedAt: null }, T0 + HUB_DOWN_MS)).toBe(
+      true,
+    );
+    const alerted = T0 + HUB_DOWN_MS;
+    expect(
+      shouldAlertHubDown({ hubOkAt: T0, hubDownAlertedAt: alerted }, alerted + 5 * HUB_DOWN_MS),
+    ).toBe(false);
+    // back up, then down again for a day: a new outage
+    const back = alerted + 3600e3;
+    expect(
+      shouldAlertHubDown({ hubOkAt: back, hubDownAlertedAt: alerted }, back + HUB_DOWN_MS),
+    ).toBe(true);
+  });
+
+  it('a phone updated while the hub was already down still alerts', () => {
+    // 0.3.2 had no hubOkAt; its last successful check stands in for it
+    const updated = { hubOkAt: null, hubDownAlertedAt: null, noticesCheckedAt: T0 };
+    expect(lastHubOk(updated)).toBe(T0);
+    expect(shouldAlertHubDown(updated, T0 + HUB_DOWN_MS - 1)).toBe(false);
+    expect(shouldAlertHubDown(updated, T0 + HUB_DOWN_MS)).toBe(true);
+    // once the hub answers, hubOkAt wins over the older check time
+    const back = { ...updated, hubOkAt: T0 + 5 * HUB_DOWN_MS };
+    expect(lastHubOk(back)).toBe(T0 + 5 * HUB_DOWN_MS);
+    expect(shouldAlertHubDown(back, T0 + 5.5 * HUB_DOWN_MS)).toBe(false);
+    // never reached at all: nothing to compare with
+    expect(shouldAlertHubDown({ ...updated, noticesCheckedAt: null }, T0 + 9 * HUB_DOWN_MS)).toBe(
+      false,
+    );
+  });
+
+  it('says "can\'t reach" only when nothing answered', () => {
+    expect(hubDownText(0).title).toBe("Can't reach the home hub");
+    for (const status of [200, 403, 404, 429, 500]) {
+      const t = hubDownText(status);
+      expect(t.title).toBe('The hub answered with an error');
+      expect(t.body).toContain(String(status));
+    }
+  });
+});
+
 describe('hub alerts', () => {
   const page = (next: number, notices: unknown[]) => ({ next, notices });
   const n = (num: number, kind = 'chat', title = `Alert ${num}`) => ({
@@ -364,6 +411,11 @@ describe('hub alerts', () => {
     kind,
     title,
     body: 'Body',
+  });
+
+  it('knows the v0.31 kinds', () => {
+    const p = cleanNoticePage(page(3, [n(2, 'digest'), n(3, 'system'), n(1, 'nonsense')]));
+    expect(p?.notices.map((x) => x.kind)).toEqual(['digest', 'system']);
   });
 
   it('keeps only well-formed notices, oldest first', () => {
