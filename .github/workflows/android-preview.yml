@@ -12,8 +12,10 @@ name: Android preview build
 on:
   workflow_dispatch:
 
+# Read-only by default: the build job runs dependency install scripts. Only `publish` can write
+# (it creates the release).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-preview
@@ -29,6 +31,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - uses: actions/setup-java@v4
         with:
@@ -38,7 +41,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Versions match the Expo SDK
         run: npx expo install --check
@@ -55,9 +58,9 @@ jobs:
         working-directory: android
         env:
           NODE_ENV: production
-        # arm64 only: every Android phone from the last several years, and a
-        # much faster build.
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        # arm64 for phones; x86_64 only so the launch test can run the same APK
+        # on the CI emulator (phones load just the arm64 code).
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
 
       - name: Name the APK
         id: apk
@@ -72,12 +75,61 @@ jobs:
           name: salvato-hub-${{ github.run_number }}
           path: ${{ steps.apk.outputs.path }}
 
+  # Opens the APK on an Android emulator before anything is published: build 5 crashed on
+  # launch (R8 stripped WorkManager's database constructor) and nothing caught it.
+  launch-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: salvato-hub-${{ github.run_number }}
+
+      # Pinned to a commit (v2.38.0), not a moving tag: this step runs with the emulator and the APK.
+      - name: Install, open, check it is still running, then open the Notifications screen
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          # The runner passes each line to sh on its own, so every check is one line.
+          script: |
+            adb install -r salvato-hub-${{ github.run_number }}.apk
+            adb logcat -c
+            adb shell monkey -p com.salvatohub.app -c android.intent.category.LAUNCHER 1
+            sleep 25
+            adb logcat -d -b crash | head -80
+            adb shell pidof com.salvatohub.app || (echo "::error::The app crashed on launch (crash log above)" && exit 1)
+            adb shell am start -W -a android.intent.action.VIEW -d "salvatohub://notifications" com.salvatohub.app
+            sleep 8
+            adb logcat -d -b crash | head -80
+            adb shell pidof com.salvatohub.app || (echo "::error::The app crashed opening Notifications (crash log above)" && exit 1)
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb shell cat /sdcard/ui.xml | grep -q "Hub alerts" || (echo "::error::The Notifications screen did not show" && adb shell cat /sdcard/ui.xml | head -c 3000 && exit 1)
+
+  publish:
+    needs: launch-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: salvato-hub-${{ github.run_number }}
+
       - name: Publish as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "android-${{ github.run_number }}" \
-            "${{ steps.apk.outputs.path }}" \
+            "salvato-hub-${{ github.run_number }}.apk" \
             --prerelease \
             --target "${{ github.sha }}" \
             --title "Salvato Hub test build ${{ github.run_number }}" \

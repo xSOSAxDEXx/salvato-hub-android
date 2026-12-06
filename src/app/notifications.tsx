@@ -52,8 +52,14 @@ export default function NotificationsScreen() {
     setBusy(true);
     setNote(null);
     try {
-      const n = await checkNotices();
-      setNote(n ? `${n} new alert${n === 1 ? '' : 's'}.` : 'Nothing new.');
+      const { shown, waiting } = await checkNotices();
+      setNote(
+        waiting
+          ? `${waiting} alert${waiting === 1 ? ' is' : 's are'} waiting. Allow notifications to see ${waiting === 1 ? 'it' : 'them'}.`
+          : shown
+            ? `${shown} new alert${shown === 1 ? '' : 's'}.`
+            : 'Nothing new.',
+      );
     } finally {
       setBusy(false);
     }
@@ -96,11 +102,15 @@ export default function NotificationsScreen() {
             <Body muted>Last checked {whenText(checkedAt)}.</Body>
             <Row>
               <Button label="Check now" busy={busy} onPress={() => void checkNow()} />
-              <Button label="Choose alerts" kind="plain" onPress={() => router.navigate('/')} />
+              <Button
+                label="Choose alerts"
+                kind="plain"
+                onPress={() => router.navigate({ pathname: '/', params: { open: 'notify' } })}
+              />
             </Row>
             <Body muted>
-              Pick what you get in the hub: your name or Settings → Notifications. Each kind can
-              also be silenced here in Android settings for the app.
+              Choose alerts opens the hub at Settings → Notifications. Each kind can also be
+              silenced in Android settings for the app.
             </Body>
           </>
         ) : (

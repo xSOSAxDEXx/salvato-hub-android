@@ -13,9 +13,10 @@ npm run format
 ```
 
 The APK is built only by GitHub Actions (`android-preview.yml`, manual).
-`check.yml` runs on every push and PR. No lockfile is committed yet: the
-first green `check` run uploads one as an artifact; commit it, then switch
-both workflows to `npm ci` with `cache: npm`.
+`check.yml` runs on every push and PR. `package-lock.json` is committed and
+both workflows install with `npm ci` (cached). Change dependencies with
+`npx expo install <pkg>` or `npm install <pkg>` and commit the updated
+lockfile in the same PR.
 
 ## Rules
 
