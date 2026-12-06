@@ -1,6 +1,8 @@
 import { GeofencingEventType, type LocationRegion } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 
+import { loaded, useApp } from '@/store/app';
+
 import { handleGeoEvent } from './handle';
 import { GEOFENCE_TASK } from './native';
 
@@ -16,7 +18,18 @@ TaskManager.defineTask<{ eventType: GeofencingEventType; region: LocationRegion 
     // event would be lost. handleGeoEvent already swallows its own errors;
     // this also covers anything odd in what Android handed us.
     try {
-      if (error || !data?.region?.identifier) return;
+      if (error) {
+        // e.g. location access taken away: shown on the Location screen instead of vanishing.
+        await loaded();
+        useApp.getState().patch({
+          lastError: `Arrive/leave stopped working: ${error.message || 'unknown error'}`.slice(
+            0,
+            200,
+          ),
+        });
+        return;
+      }
+      if (!data?.region?.identifier) return;
       await handleGeoEvent({
         kind: data.eventType === GeofencingEventType.Enter ? 'enter' : 'exit',
         placeId: String(data.region.identifier),

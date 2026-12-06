@@ -47,9 +47,9 @@ export const validLatLng = (lat: number, lon: number) =>
   !(lat === 0 && lon === 0);
 
 /**
- * Reads coordinates as pasted from Google Maps ("43.1234, -71.2345"),
+ * Reads coordinates as pasted from Google Maps ("40.0123, -100.0234"),
  * Apple Maps, or typed with a space. Also takes N/S/E/W suffixes
- * ("43.1234 N, 71.2345 W"). Returns null when it can't tell.
+ * ("40.0123 N, 100.0234 W"). Returns null when it can't tell.
  */
 export function parseCoordinates(text: string): LatLng | null {
   const t = text.replace(/[()°]/g, ' ').trim();

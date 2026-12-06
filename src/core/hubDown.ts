@@ -9,8 +9,8 @@
 export const HUB_DOWN_MS = 24 * 3600e3;
 export const HUB_DOWN_CHANNEL = 'hubDown';
 export const HUB_DOWN_CHANNEL_TEXT = {
-  name: 'Hub unreachable',
-  description: "The phone hasn't had alerts from the hub for a day",
+  name: 'Hub connection',
+  description: 'No alerts from the hub for a day, or this phone needs pairing again',
 };
 
 /**
