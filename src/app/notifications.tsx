@@ -123,8 +123,8 @@ export default function NotificationsScreen() {
 
       {note ? <Body muted>{note}</Body> : null}
       <Body muted>
-        Alerts come straight from your hub over Tailscale. Nothing goes through Google or any other
-        service.
+        No push service: alerts are fetched from your hub over Tailscale. Arrive/leave uses the
+        phone’s location services (Android’s geofencing).
       </Body>
     </Screen>
   );

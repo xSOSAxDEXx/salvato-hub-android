@@ -48,7 +48,7 @@ export default function PlaceEditor() {
   const save = () => {
     const at = parseCoordinates(coords);
     if (!at) {
-      setProblem('Paste coordinates like 43.12345, -71.23456.');
+      setProblem('Paste coordinates like 40.01234, -100.02345.');
       return;
     }
     const draft = { name: name.trim(), ...at, radiusMeters: clampRadius(radius) };
@@ -97,7 +97,7 @@ export default function PlaceEditor() {
         label="Coordinates"
         value={coords}
         onChangeText={setCoords}
-        placeholder="43.12345, -71.23456"
+        placeholder="40.01234, -100.02345"
         autoCapitalize="none"
         autoCorrect={false}
         hint="Paste from Google Maps, or use where you are now."
