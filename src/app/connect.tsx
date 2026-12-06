@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 
 import { checkHubUrl, normalizePairCode } from '@/core/hubUrl';
+import { clearedPairingData } from '@/core/pairing';
+import { primeFromFix } from '@/geo/handle';
 import { HubError, pair, unpair } from '@/hub/api';
 import { disconnectLocally, flushOutbox, syncPlaces } from '@/hub/sync';
 import { getToken, setToken } from '@/hub/token';
@@ -31,14 +33,15 @@ export default function Connect() {
     try {
       const r = await pair(u.url, c, name); // checked: id, token and name (cleanPairReply)
       await setToken(r.token);
+      // Every pairing gets a new device id, maybe for someone else: nothing queued, no last fix and
+      // no "inside" from before it goes to the new pairing, and its alerts start fresh (core/pairing.ts).
       useApp.getState().patch({
+        ...clearedPairingData(),
         connection: { hubUrl: u.url, deviceId: r.deviceId, person: r.person, deviceName: name },
         lastError: null,
-        failures: 0,
-        nextTryAt: 0,
-        // a new pairing (maybe for someone else) starts its alerts fresh
-        noticeCursor: null,
       });
+      // Where are we now? (without announcing it), so the first departure still counts.
+      if (useApp.getState().tracking) void primeFromFix();
       void syncPlaces().then(() => flushOutbox(true));
       router.back();
     } catch (e) {

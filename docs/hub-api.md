@@ -8,7 +8,9 @@ hub's limit of 100).
 
 All endpoints are under `/api/location/`, are reached over HTTPS through
 Tailscale (`https://<hub>.<tailnet>.ts.net`), and require the hub's
-`X-Hub: 1` header. The hub's host-name check already accepts `*.ts.net`.
+`X-Hub: 1` header. The app also sends `X-App-Version: <app version>` on
+every call (the hub records it as the device's app version). The hub's
+host-name check already accepts `*.ts.net`.
 Pairing screens show the address from `data\tailscale-url.txt`.
 
 ## Devices and tokens
@@ -22,7 +24,9 @@ Pairing screens show the address from `data\tailscale-url.txt`.
 - The token is good for `/api/location/*` only. It is **not** a sign-in to
   the main hub app (the in-app hub screen signs in the normal way).
 - Revoking a device on the Devices page makes its next call answer 401;
-  the app then forgets the token and asks to pair again.
+  the app then forgets the token (and its queued pings, last fix and alert
+  cursor, which belonged to that pairing) and posts one "Pair this phone
+  again" notification.
 - Pair attempts are rate-limited: 10 per 10 minutes per address (then
   `429 { "error": "Too many tries. Wait a few minutes." }`). A code is
   8 characters from 36 (about 2.8 × 10¹² values), used once and expires in
@@ -63,8 +67,8 @@ batches of 100 at most), oldest first. Body limit 256 KB:
       "placeId": "p_…",
       "placeName": "Home",
       "at": 1764777600000,
-      "latitude": 43.1,
-      "longitude": -71.2,
+      "latitude": 40.01,
+      "longitude": -100.02,
       "accuracy": 12,
       "sync": true
     }
@@ -109,8 +113,8 @@ Household-wide, shared by every phone and by OwnTracks.
 {
   "id": "p_…",
   "name": "Home",
-  "latitude": 43.1,
-  "longitude": -71.2,
+  "latitude": 40.01,
+  "longitude": -100.02,
   "radiusMeters": 150,
   "updatedAt": 1764777600000,
   "deleted": false
@@ -155,8 +159,12 @@ number `after`, oldest first, at most 30 a call:
 - The app drops kinds it doesn't know (the cursor still moves past them),
   so a new kind needs an app update. `security` is sent as `family` unless
   the call lists it in `kinds=` (comma-separated, e.g.
-  `?after=40&kinds=family,chat,security`), because apps up to 0.3.x don't
-  know it.
+  `?after=40&kinds=family,chat,security`), because apps up to 0.3.3 don't
+  know it. From 0.3.4 the app sends `kinds=` with every kind it knows.
+- Money, chat, digest, system and security alerts use Android channels set
+  to private on the lock screen (text hidden until unlocked). A tap opens
+  the hub at the matching page (`#chat`, `#bills`, `#money`, `#calendar`,
+  `#today`; a fixed list in the app, never a value from the hub).
 - The app checks about every 15 minutes in the background and whenever it
   opens; Android may stretch that when the phone is idle.
 - When checks have failed for 24 hours, the app shows one notification on

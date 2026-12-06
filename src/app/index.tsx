@@ -9,6 +9,7 @@ import type {
   WebViewNavigation,
 } from 'react-native-webview/lib/WebViewTypes';
 
+import { openTarget, type OpenTarget } from '@/core/notices';
 import { useApp } from '@/store/app';
 import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
 
@@ -24,13 +25,10 @@ import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
  */
 export default function Home() {
   const hubUrl = useApp((s) => s.connection?.hubUrl);
-  // `open=notify` (the Notifications screen's "Choose alerts"): show the hub's Settings → Notifications.
+  // `open=notify` (the Notifications screen's "Choose alerts") shows the hub's Settings → Notifications;
+  // a tapped alert opens its page (`chat`, `bills`…). Only whitelisted values (core/notices.ts OPEN_TARGETS).
   const { open } = useLocalSearchParams<{ open?: string }>();
-  return hubUrl ? (
-    <HubView hubUrl={hubUrl} open={open === 'notify' ? 'notify' : null} />
-  ) : (
-    <Welcome />
-  );
+  return hubUrl ? <HubView hubUrl={hubUrl} open={openTarget(open)} /> : <Welcome />;
 }
 
 /** Line icons (Feather), matching the hub's own icon style. */
@@ -67,7 +65,7 @@ function LocationButton() {
 
 type Web = { goBack(): void; reload(): void; injectJavaScript(js: string): void };
 
-function HubView({ hubUrl, open }: { hubUrl: string; open: 'notify' | null }) {
+function HubView({ hubUrl, open }: { hubUrl: string; open: OpenTarget | null }) {
   const c = useColors();
   // A plain callback ref: a typed ref would make TypeScript infer the WebView's
   // props generic from it and reject every prop.

@@ -4,7 +4,7 @@ import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useGeofencing } from '@/geo/useGeofencing';
-import { useNotices } from '@/notify/useNotices';
+import { useNotices, useNotificationTaps } from '@/notify/useNotices';
 import { Body, Button, Card, Screen, useColors } from '@/ui/kit';
 
 export default function RootLayout() {
@@ -12,6 +12,7 @@ export default function RootLayout() {
   const dark = useColorScheme() === 'dark';
   useGeofencing();
   useNotices();
+  useNotificationTaps();
   return (
     <SafeAreaProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />

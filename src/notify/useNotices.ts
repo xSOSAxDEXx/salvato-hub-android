@@ -1,9 +1,11 @@
 import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
+import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { tapTarget } from '@/core/notices';
 import { useHydrated } from '@/geo/useGeofencing';
 import { useApp } from '@/store/app';
 
@@ -52,4 +54,35 @@ export function useNotices(): void {
     });
     return () => sub.remove();
   }, [ready, connected]);
+}
+
+/**
+ * A tap on an alert opens the hub at the page it's about (or the pairing
+ * screen for "Pair this phone again"). Only whitelisted targets are used
+ * (core/notices.ts tapTarget); anything else just opens the app. Hub pages go
+ * through the home screen's `open` param, which sets the page's #hash.
+ * Mounted once, in the root layout.
+ */
+export function useNotificationTaps(): void {
+  const ready = useHydrated();
+  useEffect(() => {
+    if (!ready) return;
+    const go = (r: Notifications.NotificationResponse | null) => {
+      const to = tapTarget(r?.notification.request.content.data);
+      if (!to) return;
+      if (to === 'connect') router.push('/connect');
+      else if (useApp.getState().connection)
+        router.navigate({ pathname: '/', params: { open: to } });
+    };
+    // The tap that started the app (it was closed), then taps while it runs.
+    Notifications.getLastNotificationResponseAsync().then(
+      (r) => {
+        go(r);
+        if (r) void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+      },
+      () => {},
+    );
+    const sub = Notifications.addNotificationResponseReceivedListener(go);
+    return () => sub.remove();
+  }, [ready]);
 }

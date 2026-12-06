@@ -2,14 +2,16 @@
  * Talking to the Salvato Home Hub. The endpoints are described in
  * docs/hub-api.md; the hub side is built to match.
  *
- * Every request carries the device token as a Bearer header and the hub's
- * `X-Hub: 1` header (its CSRF guard). Nothing else identifies the phone.
+ * Every request carries the device token as a Bearer header, the hub's
+ * `X-Hub: 1` header (its CSRF guard) and `X-App-Version` (shown on the hub's
+ * device list, so an out-of-date phone is easy to spot). Nothing else
+ * identifies the phone.
  */
 import Constants from 'expo-constants';
 
 import type { Ping } from '@/core/engine';
 import { cleanPairReply } from '@/core/hubUrl';
-import { cleanNoticePage, type NoticePage } from '@/core/notices';
+import { cleanNoticePage, noticesQuery, type NoticePage } from '@/core/notices';
 import { cleanPlace, type Place } from '@/core/places';
 
 export class HubError extends Error {
@@ -31,6 +33,7 @@ export class HubError extends Error {
 }
 
 const TIMEOUT_MS = 15_000;
+const APP_VERSION = Constants.expoConfig?.version ?? '0';
 
 async function request<T>(
   hubUrl: string,
@@ -46,6 +49,7 @@ async function request<T>(
       headers: {
         Accept: 'application/json',
         'X-Hub': '1',
+        'X-App-Version': APP_VERSION,
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
       },
@@ -91,7 +95,7 @@ export async function pair(hubUrl: string, code: string, deviceName: string): Pr
       deviceName,
       platform: 'android',
       app: 'salvato-hub-android',
-      version: Constants.expoConfig?.version ?? '0',
+      version: APP_VERSION,
     },
   });
   const clean = cleanPairReply(r);
@@ -132,7 +136,7 @@ export async function getNotices(
   token: string,
   after: number | null,
 ): Promise<NoticePage> {
-  const q = after === null ? '' : `?after=${encodeURIComponent(String(after))}`;
+  const q = noticesQuery(after); // also lists every kind this app knows (kinds=), so none is downgraded
   const page = cleanNoticePage(
     await request<unknown>(hubUrl, `/api/location/notices${q}`, { token }),
   );

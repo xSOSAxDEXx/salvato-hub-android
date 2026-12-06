@@ -3,8 +3,11 @@
  * lists. Safe to call often; it does nothing while a send is running, while
  * waiting out a retry delay, or when the phone isn't connected.
  */
+import { HUB_DOWN_CHANNEL } from '@/core/hubDown';
 import { acknowledge, nextBatch, retryDelayMs } from '@/core/outbox';
+import { clearedPairingData, REVOKED_TEXT } from '@/core/pairing';
 import { mergePlaces } from '@/core/places';
+import { notificationsAllowed, postLocal } from '@/notify/local';
 import { loaded, useApp } from '@/store/app';
 
 import { getPlaces, HubError, putPlaces, sendPings } from './api';
@@ -54,7 +57,7 @@ async function doFlush(force: boolean): Promise<void> {
 
 async function failed(e: unknown) {
   const err = e instanceof HubError ? e : new HubError(String(e), 0);
-  if (err.revoked) await disconnectLocally('The hub no longer recognizes this phone. Pair again.');
+  if (err.revoked) return revokedLocally();
   useApp.getState().update((s) => ({
     failures: s.failures + 1,
     nextTryAt: Date.now() + retryDelayMs(s.failures + 1),
@@ -62,10 +65,33 @@ async function failed(e: unknown) {
   }));
 }
 
-/** Forgets the hub on this phone (token and connection); places and tracking stay. */
+/**
+ * Forgets the hub on this phone: token, connection, and what belonged to that
+ * pairing (queued pings, last fix, inside-places, alert cursor; core/pairing.ts),
+ * so none of it reaches a later pairing. Places and tracking stay.
+ */
 export async function disconnectLocally(reason: string | null = null): Promise<void> {
+  // State first (synchronously), so a second caller already sees "not connected".
+  useApp.getState().patch({ ...clearedPairingData(), connection: null, lastError: reason });
   await clearToken().catch(() => {});
-  useApp.getState().patch({ connection: null, lastError: reason, failures: 0, nextTryAt: 0 });
+}
+
+/**
+ * The hub answered 401: it no longer knows this phone (revoked or removed).
+ * Unpairs and, the first time only, posts "Pair this phone again", since in
+ * the background nobody would otherwise notice alerts had stopped.
+ */
+export async function revokedLocally(): Promise<void> {
+  const wasPaired = !!useApp.getState().connection;
+  await disconnectLocally(REVOKED_TEXT.reason);
+  if (!wasPaired || !(await notificationsAllowed())) return;
+  await postLocal({
+    id: 'hub-revoked', // one id: a repeat replaces it instead of stacking
+    channel: HUB_DOWN_CHANNEL,
+    title: REVOKED_TEXT.title,
+    body: REVOKED_TEXT.body,
+    open: 'connect',
+  }).catch(() => {});
 }
 
 /** Swaps place lists with the hub; the newer edit of each place wins. */
@@ -96,7 +122,6 @@ export async function syncPlaces(): Promise<void> {
       placesSyncedAt: Date.now(),
     }));
   } catch (e) {
-    if (e instanceof HubError && e.revoked)
-      await disconnectLocally('The hub no longer recognizes this phone. Pair again.');
+    if (e instanceof HubError && e.revoked) await revokedLocally();
   }
 }
