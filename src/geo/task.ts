@@ -19,9 +19,11 @@ TaskManager.defineTask<{ eventType: GeofencingEventType; region: LocationRegion 
     // this also covers anything odd in what Android handed us.
     try {
       if (error) {
-        // e.g. location access taken away: shown on the Location screen instead of vanishing.
+        // e.g. location turned off or access taken away: Android has dropped every circle. Shown on the
+        // Location screen, and marked lost so the next check (geo/ensure.ts) registers them again.
         await loaded();
         useApp.getState().patch({
+          geoLostAt: Date.now(),
           lastError: `Arrive/leave stopped working: ${error.message || 'unknown error'}`.slice(
             0,
             200,

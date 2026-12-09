@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Switch, Text, View } from 'react-native';
 
+import { registeredCount } from '@/core/geofence';
 import { locateProblemText } from '@/core/locate';
 import { distanceMeters, distanceText } from '@/core/places';
 import { primeFromFix, shareHere } from '@/geo/handle';
@@ -20,7 +21,7 @@ export default function Location() {
   const outbox = useApp((s) => s.outbox.length);
   const lastSentAt = useApp((s) => s.lastSentAt);
   const lastError = useApp((s) => s.lastError);
-  const registered = useApp((s) => !!s.registeredKey);
+  const registered = useApp((s) => registeredCount(s.geoReg, s.geoLostAt) > 0);
   const live = livePlaces(places);
 
   const [access, setAccess] = useState<LocationAccess | null>(null);
@@ -138,7 +139,7 @@ export default function Location() {
         {tracking && !live.length ? <Body muted>Add a place to start.</Body> : null}
         {tracking && live.length && !registered ? (
           <Body tone="danger">
-            Android refused the places. Check location is “Allow all the time”.
+            Android is not watching the places. Check location is “Allow all the time”.
           </Body>
         ) : null}
         {tracking && registered ? (

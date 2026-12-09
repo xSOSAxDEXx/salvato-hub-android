@@ -58,10 +58,15 @@ async function doFlush(force: boolean): Promise<void> {
 async function failed(e: unknown) {
   const err = e instanceof HubError ? e : new HubError(String(e), 0);
   if (err.revoked) return revokedLocally();
+  // Every failure (no network, DNS, TLS, Tailscale off, timeout, hub error) keeps the pings queued
+  // with their own times; the next flush (app opens, next arrive/leave, the 15-minute background check,
+  // "Share my location now") sends them in order.
   useApp.getState().update((s) => ({
     failures: s.failures + 1,
     nextTryAt: Date.now() + retryDelayMs(s.failures + 1),
     lastError: err.message,
+    lastErrorCode: err.code,
+    lastErrorAt: Date.now(),
   }));
 }
 

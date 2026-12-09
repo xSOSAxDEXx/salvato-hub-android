@@ -10,6 +10,7 @@
 import Constants from 'expo-constants';
 
 import type { Ping } from '@/core/engine';
+import { errorCode, type ErrorCode } from '@/core/health';
 import { cleanPairReply } from '@/core/hubUrl';
 import { cleanNoticePage, noticesQuery, type NoticePage } from '@/core/notices';
 import { cleanPlace, type Place } from '@/core/places';
@@ -19,9 +20,17 @@ export class HubError extends Error {
     message: string,
     /** HTTP status, or 0 when the hub couldn't be reached. */
     readonly status: number,
+    kind?: 'timeout' | 'stalled' | 'bad_reply',
   ) {
     super(message);
+    this.code = errorCode(status, kind);
   }
+  /**
+   * A short code for the heartbeat (core/health.ts). A failed DNS lookup, a TLS error, Tailscale
+   * off and no signal all look the same from here ('unreachable'): React Native's fetch says only
+   * "Network request failed". All of them are queued and retried the same way.
+   */
+  readonly code: ErrorCode;
   /** The hub no longer knows this phone (revoked or removed). */
   get revoked() {
     return this.status === 401;
@@ -59,6 +68,7 @@ async function request<T>(
     });
   } catch {
     clearTimeout(timer);
+    if (ctrl.signal.aborted) throw new HubError('The hub took too long to answer.', 0, 'timeout');
     throw new HubError('Could not reach the hub. Is Tailscale on?', 0);
   }
   // The timeout also covers reading the body: a hub that sends headers and then stalls would otherwise hang
@@ -69,7 +79,7 @@ async function request<T>(
   } catch {
     // Some answers have no body; a stalled one is cut off by the timer.
     if (ctrl.signal.aborted) {
-      throw new HubError('The hub stopped answering. Try again in a minute.', 0);
+      throw new HubError('The hub stopped answering. Try again in a minute.', 0, 'stalled');
     }
   } finally {
     clearTimeout(timer);
@@ -140,7 +150,7 @@ export async function getNotices(
   const page = cleanNoticePage(
     await request<unknown>(hubUrl, `/api/location/notices${q}`, { token }),
   );
-  if (!page) throw new HubError('The hub sent alerts this app could not read.', 200);
+  if (!page) throw new HubError('The hub sent alerts this app could not read.', 200, 'bad_reply');
   return page;
 }
 

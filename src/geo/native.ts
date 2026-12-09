@@ -89,24 +89,22 @@ export function regionsFor(places: Place[]): Location.LocationRegion[] {
   }));
 }
 
+/** Whether expo-task-manager has the geofence task (it can't say whether Android still has the circles). */
+export async function hasGeofenceTask(): Promise<boolean> {
+  return Location.hasStartedGeofencingAsync(GEOFENCE_TASK).catch(() => false);
+}
+
 /**
- * Makes what Android watches match the places. Returns the key of what's
- * registered (null when nothing is) and whether it was (re)registered now.
+ * Registers the circles with Android. Registering again replaces what Android
+ * had for this task (one PendingIntent, same ids), so it never duplicates.
  */
-export async function syncGeofences(
-  regions: Location.LocationRegion[],
-  registeredKey: string | null,
-): Promise<{ key: string | null; registered: boolean }> {
-  const key = regions.length ? JSON.stringify(regions) : null;
-  const started = await Location.hasStartedGeofencingAsync(GEOFENCE_TASK).catch(() => false);
-  if (!key) {
-    if (started) await Location.stopGeofencingAsync(GEOFENCE_TASK);
-    return { key: null, registered: false };
-  }
-  if (started && key === registeredKey) return { key, registered: false };
-  // Registering again replaces what Android had for this task.
+export async function registerGeofences(regions: Location.LocationRegion[]): Promise<void> {
   await Location.startGeofencingAsync(GEOFENCE_TASK, regions);
-  return { key, registered: true };
+}
+
+/** Location turned on in quick settings (true when it can't be read). */
+export async function locationServicesOn(): Promise<boolean> {
+  return Location.hasServicesEnabledAsync().catch(() => true);
 }
 
 export async function stopGeofences(): Promise<void> {

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.salvatohub'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.hubdevice"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // Same WorkManager as expo-background-task already ships; nothing new on the phone.
+  implementation 'androidx.work:work-runtime-ktx:2.10.5'
+}

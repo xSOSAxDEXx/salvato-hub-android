@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 
 import { EMPTY_GEO_STATE, type GeoState, type Ping } from '@/core/engine';
+import type { GeofenceReg } from '@/core/geofence';
+import type { ErrorCode } from '@/core/health';
 import { restoreState } from '@/core/persisted';
 import type { Place } from '@/core/places';
 
@@ -22,13 +24,22 @@ type Data = {
   places: Place[];
   tracking: boolean;
   geo: GeoState;
-  /** What's registered with Android, so it isn't redone on every start. */
-  registeredKey: string | null;
+  /** What was last registered with Android, when, and on which boot (core/geofence.ts). */
+  geoReg: GeofenceReg | null;
+  /** When Android last said geofencing stopped (location off, access taken away). */
+  geoLostAt: number | null;
+  /** The last arrive/leave Android handed the app (whether or not it was news). */
+  lastEventAt: number | null;
   outbox: Ping[];
   failures: number;
   nextTryAt: number;
   lastSentAt: number | null;
   lastError: string | null;
+  /** The last failed send to the hub, as a short code (core/health.ts), for the heartbeat. */
+  lastErrorCode: ErrorCode | null;
+  lastErrorAt: number | null;
+  /** When the background check last ran (about every 15 minutes). */
+  lastCheckAt: number | null;
   lastFix: Fix | null;
   placesSyncedAt: number | null;
   /** The last hub alert number this phone has seen (null: not fetched yet). */
@@ -50,12 +61,17 @@ export const INITIAL: Data = {
   places: [],
   tracking: false,
   geo: EMPTY_GEO_STATE,
-  registeredKey: null,
+  geoReg: null,
+  geoLostAt: null,
+  lastEventAt: null,
   outbox: [],
   failures: 0,
   nextTryAt: 0,
   lastSentAt: null,
   lastError: null,
+  lastErrorCode: null,
+  lastErrorAt: null,
+  lastCheckAt: null,
   lastFix: null,
   placesSyncedAt: null,
   noticeCursor: null,

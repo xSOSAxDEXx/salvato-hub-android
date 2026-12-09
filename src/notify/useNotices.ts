@@ -22,9 +22,8 @@ Notifications.setNotificationHandler({
   }),
 });
 
-/** Starts the 15-minute background check (once), and checks now. */
-export async function startNoticeChecks(): Promise<void> {
-  await ensureChannels().catch(() => {});
+/** Registers the 15-minute background check (geo/check.ts) once; it survives restarts. */
+export async function startBackgroundCheck(): Promise<void> {
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (
@@ -35,17 +34,29 @@ export async function startNoticeChecks(): Promise<void> {
   } catch {
     // Background work restricted on this phone: alerts still come when the app opens.
   }
+}
+
+/** Starts the background check, and checks for alerts now. */
+export async function startNoticeChecks(): Promise<void> {
+  await ensureChannels().catch(() => {});
+  await startBackgroundCheck();
   await checkNotices();
 }
 
 /**
  * Keeps hub alerts running while the phone is paired: registers the
- * background check, and checks whenever the app comes to the front.
+ * background check, and checks whenever the app comes to the front. The
+ * background check is registered for tracking alone too (it keeps the places
+ * registered with Android even before the phone is paired).
  * Mounted once, in the root layout.
  */
 export function useNotices(): void {
   const ready = useHydrated();
   const connected = useApp((s) => !!s.connection);
+  const tracking = useApp((s) => s.tracking);
+  useEffect(() => {
+    if (ready && tracking && !connected) void startBackgroundCheck();
+  }, [ready, tracking, connected]);
   useEffect(() => {
     if (!ready || !connected) return;
     void startNoticeChecks();
