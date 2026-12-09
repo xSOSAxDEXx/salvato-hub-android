@@ -33,8 +33,21 @@ in with your PIN, like any phone.
 3. Android asks for location: choose **While using the app**, then on the
    next page **Allow all the time**. Without "all the time", Android won't
    tell the app about arrivals with the app closed.
-4. Samsung: Settings → Apps → Salvato Hub → Battery → **Unrestricted**, so
-   One UI doesn't put the app to sleep and delay pings.
+4. Open **📍** → **Location health** and fix anything marked ✗. Each row
+   has a button to the right system setting. The ones that matter most:
+   - **Battery: Unrestricted** (the button shows Android's "let it run in the
+     background" dialog). Optimized can hold arrive/leave back for hours.
+   - Samsung: Settings → Battery → **Background usage limits**. Salvato Hub
+     must not be under Sleeping or Deep sleeping apps; add it to **Never
+     sleeping apps**. One UI doesn't always tell apps, so check by hand.
+   - Samsung: Settings → General management → Reset → **Auto restart at set
+     times**. Off is best. Android forgets every geofence on a restart; the
+     app registers them again about 90 seconds after the phone is unlocked,
+     but nothing is tracked between the restart and the first unlock.
+   - Tailscale: in the Tailscale app, turn on **Always-on VPN** (or Android
+     Settings → Network → VPN → Tailscale → Always-on VPN), and set Tailscale's
+     battery to Unrestricted too. When the hub can't be reached, pings wait on
+     the phone and go out later with their original times.
 
 ## 5. Test
 
@@ -42,6 +55,11 @@ in with your PIN, like any phone.
 - Walk or drive out past the circle and back. Expect the "left" ping within
   a few minutes (Android batches location to save battery) and "arrived"
   similarly. The hub only announces "left" if you stay gone 3 minutes.
+- After installing an update, restarting the phone or turning location off
+  and on, open **📍** once: **Location health** shows "Watching N places"
+  and when they were registered. The hub's Settings → Family location →
+  Devices shows the same for every phone, and warns when one goes quiet for
+  12 hours or can't track.
 
 ## iPhone family members
 

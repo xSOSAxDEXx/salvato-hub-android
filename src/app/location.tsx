@@ -9,6 +9,7 @@ import { primeFromFix, shareHere } from '@/geo/handle';
 import { getLocationAccess, requestLocationAccess, type LocationAccess } from '@/geo/native';
 import { flushOutbox } from '@/hub/sync';
 import { livePlaces, useApp } from '@/store/app';
+import { HealthCard } from '@/ui/HealthCard';
 import { Body, Button, Card, Row, Screen, useColors, whenText } from '@/ui/kit';
 
 export default function Location() {
@@ -138,9 +139,7 @@ export default function Location() {
         </View>
         {tracking && !live.length ? <Body muted>Add a place to start.</Body> : null}
         {tracking && live.length && !registered ? (
-          <Body tone="danger">
-            Android is not watching the places. Check location is “Allow all the time”.
-          </Body>
+          <Body tone="danger">Android is not watching the places. See Location health below.</Body>
         ) : null}
         {tracking && registered ? (
           <Body muted>
@@ -161,6 +160,8 @@ export default function Location() {
           onPress={() => router.push('/places')}
         />
       </Card>
+
+      <HealthCard />
 
       <Card title="Last known location">
         {lastFix ? (

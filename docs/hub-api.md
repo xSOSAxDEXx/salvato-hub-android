@@ -83,6 +83,10 @@ batches of 100 at most), oldest first. Body limit 256 KB:
 - `sync: true`: Android catching up on where the phone already is (just
   after the places were registered). Update presence, **don't announce**.
 - Coordinates are optional (no recent fix).
+- `at` is when the phone handled the arrive/leave, in ms. The hub keeps it
+  apart from when the ping arrived (pings can wait days in the phone's
+  queue), shows `at` in the timeline, and de-duplicates by id and by
+  (device, kind, place, `at`), so a retried or re-queued ping is stored once.
 
 → `200 { "accepted": ["g_…", …] }`. A 2xx settles the whole batch; drop
 malformed pings rather than failing the request.
@@ -104,6 +108,70 @@ their own phone and can pause. Adults' place-level presence ("Home",
 "Away since 3:10 PM") is visible to the household. Kids' presence and
 locations are visible to parents and the admin only. Exact coordinates
 and the log are for parents and the admin.
+
+## Health (v0.36)
+
+### `POST /api/location/heartbeat`
+
+Bearer token. How arrive/leave is doing on this phone, so the hub can warn
+when a phone goes quiet or can't track. The app sends it from its background
+check (about every 15 minutes; at most hourly unless something below
+changed) and when it opens. **No coordinates, names or tokens.** Body limit
+8 KB; unknown fields are ignored, known ones are clipped to their type:
+
+```json
+{
+  "version": "0.4.0",
+  "at": 1764777600000,
+  "tracking": true,
+  "places": 3,
+  "permissions": {
+    "location": "always",
+    "batteryUnrestricted": true,
+    "backgroundRestricted": false,
+    "standbyBucket": 10,
+    "notifications": true,
+    "locationOn": true
+  },
+  "geofences": { "count": 3, "registeredAt": 1764777000000, "lostAt": null, "restoredAt": null },
+  "queue": 0,
+  "lastError": "unreachable",
+  "lastErrorAt": 1764770000000,
+  "lastEventAt": 1764776000000,
+  "lastSentAt": 1764776000000,
+  "lastCheckAt": 1764777600000
+}
+```
+
+- `permissions.location`: `always`, `whileUsing`, `undetermined`, `denied`
+  or `unknown`. `standbyBucket`: Android's app standby bucket (10 active …
+  45 restricted; Samsung's sleeping apps usually land at 45). `null` means
+  the phone can't tell.
+- `geofences.count`: places the app has registered with Android (0 when
+  tracking is off or Android reported geofencing stopped). Android doesn't
+  let an app confirm they're still registered; the app registers again after
+  a restart, an app update, a loss, and every 6 hours.
+- `lastError`: the last failed send, as a code: `unreachable` (no network,
+  DNS, TLS or Tailscale: the app can't tell these apart), `timeout`,
+  `stalled`, `revoked`, `forbidden`, `hub_4xx`, `hub_5xx`, `bad_reply`.
+
+→ `200 { "ok": true }`. Hubs before v0.36 answer 404; the app ignores that.
+
+What the hub does with it (Settings → Family location → Devices, Today's hub
+status, and phone alerts):
+
+- **Quiet phone**: an app phone with no call at all (heartbeat, alerts check
+  or pings) for **12 hours**; an OwnTracks phone with nothing for
+  **24 hours** (it reports only on movement, so a quiet night at home is
+  normal).
+- **Can't track** (from the latest heartbeat, while `tracking` is on):
+  location not `always`, battery not unrestricted, background restricted or
+  standby bucket 45+, location turned off, or `geofences.count` 0 with
+  places set up.
+- Each problem is shown on the Devices page and Today's hub status, and sent
+  once a day while it lasts as a `system` alert to the house admin and a
+  `family` alert to the phone's owner. It clears on its own when a later
+  heartbeat (or any call, for a quiet phone) shows things are fine.
 
 ## Places
 

@@ -1,6 +1,18 @@
 import { applyEvent, EMPTY_GEO_STATE, SYNC_WINDOW_MS, type Ping } from '../engine';
 import { registerReason, registeredCount, REFRESH_MS, type GeofenceReg } from '../geofence';
-import { errorCode } from '../health';
+import {
+  BUCKET_RESTRICTED,
+  errorCode,
+  HEARTBEAT_MS,
+  heartbeatBody,
+  heartbeatDigest,
+  healthItems,
+  type HealthInput,
+  shouldSendHeartbeat,
+  sleeping,
+  type HeartbeatState,
+  type NativeReadings,
+} from '../health';
 import { acknowledge, enqueue, nextBatch } from '../outbox';
 import { restoreState } from '../persisted';
 
@@ -168,6 +180,126 @@ describe('error codes', () => {
   });
 });
 
+const readings = (over: Partial<NativeReadings> = {}): NativeReadings => ({
+  sdk: 36,
+  manufacturer: 'samsung',
+  ignoringBatteryOptimizations: true,
+  backgroundRestricted: false,
+  standbyBucket: 10,
+  bootCount: 7,
+  uptimeMs: 1000,
+  packageUpdatedAt: 1000,
+  locationOn: true,
+  native: { trigger: null, triggerAt: null, restoreResult: null, restoreCount: 0, restoreAt: null },
+  ...over,
+});
+
+describe('location health', () => {
+  const input: HealthInput = {
+    tracking: true,
+    placeCount: 2,
+    access: 'always',
+    notifications: true,
+    readings: readings(),
+    reg: reg({ count: 2 }),
+    lostAt: null,
+  };
+  const byKey = (i: HealthInput) => Object.fromEntries(healthItems(i).map((x) => [x.key, x]));
+
+  it('all fine', () => {
+    const h = byKey(input);
+    expect(Object.values(h).every((x) => x.ok === true)).toBe(true);
+    expect(h.geofences.label).toBe('Watching 2 places');
+  });
+
+  it('flags each problem with the setting that fixes it', () => {
+    const h = byKey({
+      ...input,
+      access: 'whileUsing',
+      notifications: false,
+      readings: readings({ ignoringBatteryOptimizations: false, standbyBucket: BUCKET_RESTRICTED }),
+      lostAt: T0 + 1,
+    });
+    expect(h.location).toMatchObject({ ok: false, fix: 'location' });
+    expect(h.battery).toMatchObject({ ok: false, fix: 'battery' });
+    expect(h.sleeping.ok).toBe(false);
+    expect(h.sleeping.detail).toMatch(/Never sleeping apps/);
+    expect(h.notifications).toMatchObject({ ok: false, fix: 'notifications' });
+    expect(h.geofences).toMatchObject({ ok: false, label: 'No places registered' });
+  });
+
+  it('says "can\'t tell" without the native readings', () => {
+    const h = byKey({ ...input, readings: null });
+    expect(h.battery).toMatchObject({ ok: null, fix: 'appDetails' });
+    expect(h.sleeping.ok).toBeNull();
+  });
+
+  it('location turned off is its own item', () => {
+    expect(byKey({ ...input, readings: readings({ locationOn: false }) }).locationOn.ok).toBe(
+      false,
+    );
+  });
+
+  it('sleeping: restricted bucket or background restriction', () => {
+    expect(sleeping(readings({ standbyBucket: 45 }))).toBe(true);
+    expect(sleeping(readings({ backgroundRestricted: true }))).toBe(true);
+    expect(sleeping(readings({ standbyBucket: 40 }))).toBe(false);
+    expect(sleeping(readings({ standbyBucket: null, backgroundRestricted: null }))).toBeNull();
+  });
+});
+
+describe('heartbeat', () => {
+  const state: HeartbeatState = {
+    tracking: true,
+    places: 2,
+    access: 'always',
+    notifications: true,
+    readings: readings(),
+    reg: reg({ count: 2 }),
+    lostAt: null,
+    queue: 3,
+    lastErrorCode: 'unreachable',
+    lastErrorAt: T0 - 5000,
+    lastEventAt: T0 - 9000,
+    lastSentAt: T0 - 8000,
+    lastCheckAt: T0 - 1000,
+  };
+
+  it('reports permissions, places, queue and the last error, and nothing else', () => {
+    const b = heartbeatBody(state, '0.4.0', T0);
+    expect(b).toMatchObject({
+      version: '0.4.0',
+      tracking: true,
+      places: 2,
+      permissions: { location: 'always', batteryUnrestricted: true, standbyBucket: 10 },
+      geofences: { count: 2, registeredAt: T0 },
+      queue: 3,
+      lastError: 'unreachable',
+    });
+    // no location, name or token can be in it
+    const text = JSON.stringify(b);
+    expect(text).not.toMatch(/latitude|longitude|"lat"|"lon"|token|name/i);
+  });
+
+  it('counts no places when tracking is off or they were lost', () => {
+    expect(heartbeatBody({ ...state, tracking: false }, '1', T0).geofences.count).toBe(0);
+    expect(heartbeatBody({ ...state, lostAt: T0 + 1 }, '1', T0).geofences.count).toBe(0);
+  });
+
+  it('is sent hourly, or straight away when something that matters changed', () => {
+    const b = heartbeatBody(state, '1', T0);
+    const last = { at: T0, digest: heartbeatDigest(b) };
+    expect(shouldSendHeartbeat(b, { at: null, digest: null }, T0)).toBe(true);
+    expect(shouldSendHeartbeat(b, last, T0 + 60_000)).toBe(false);
+    expect(shouldSendHeartbeat(b, last, T0 + HEARTBEAT_MS)).toBe(true);
+    const worse = heartbeatBody({ ...state, access: 'whileUsing' }, '1', T0 + 60_000);
+    expect(shouldSendHeartbeat(worse, last, T0 + 60_000)).toBe(true);
+    // the queue length alone doesn't (it changes all the time)
+    const busier = heartbeatBody({ ...state, queue: 9 }, '1', T0 + 60_000);
+    expect(shouldSendHeartbeat(busier, last, T0 + 60_000)).toBe(false);
+  });
+});
+
 describe('restoring the new saved fields', () => {
   it('keeps good values, drops bad ones, ignores the old registeredKey', () => {
     const saved = {
@@ -175,6 +307,8 @@ describe('restoring the new saved fields', () => {
       geoLostAt: T0,
       lastEventAt: T0,
       lastErrorCode: 'unreachable',
+      heartbeatAt: T0,
+      heartbeatDigest: '[]',
       registeredKey: 'x',
     };
     const r = restoreState(JSON.stringify({ state: saved, version: 1 }))!.state;

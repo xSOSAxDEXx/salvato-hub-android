@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { pruneInside } from '@/core/engine';
+import { sendHeartbeat } from '@/hub/heartbeat';
 import { flushOutbox, syncPlaces } from '@/hub/sync';
 import { livePlaces, useApp } from '@/store/app';
 
@@ -59,7 +60,7 @@ export function useGeofencing(): void {
     if (!ready || !connected) return;
     const catchUp = () => {
       void syncPlaces();
-      void flushOutbox(true);
+      void flushOutbox(true).then(() => sendHeartbeat());
     };
     catchUp();
     const sub = AppState.addEventListener('change', (st) => {

@@ -573,7 +573,7 @@ describe('pairing', () => {
     expect(c.hubDownAlertedAt).toBeNull();
     expect(c.failures).toBe(0);
     // the phone's own settings stay
-    expect(c.lastErrorCode).toBeNull();
+    expect(c.heartbeatAt).toBeNull();
     for (const k of ['places', 'tracking', 'geoReg', 'connection']) expect(c).not.toHaveProperty(k);
     // queued pings for the old pairing are gone after applying it
     const before = {
