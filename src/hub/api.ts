@@ -10,7 +10,7 @@
 import Constants from 'expo-constants';
 
 import type { Ping } from '@/core/engine';
-import { errorCode, type ErrorCode } from '@/core/health';
+import { errorCode, type ErrorCode, type HeartbeatBody } from '@/core/health';
 import { cleanPairReply } from '@/core/hubUrl';
 import { cleanNoticePage, noticesQuery, type NoticePage } from '@/core/notices';
 import { cleanPlace, type Place } from '@/core/places';
@@ -152,6 +152,18 @@ export async function getNotices(
   );
   if (!page) throw new HubError('The hub sent alerts this app could not read.', 200, 'bad_reply');
   return page;
+}
+
+/**
+ * How this phone's arrive/leave is doing (permissions, places registered, queue, last error), so the
+ * hub can warn when it goes quiet or can't track. No location in it. Hubs before v0.36 answer 404.
+ */
+export async function sendHeartbeatRequest(
+  hubUrl: string,
+  token: string,
+  body: HeartbeatBody,
+): Promise<void> {
+  await request(hubUrl, '/api/location/heartbeat', { method: 'POST', token, body });
 }
 
 /** Tells the hub to forget this phone. */

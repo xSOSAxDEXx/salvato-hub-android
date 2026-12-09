@@ -40,6 +40,9 @@ type Data = {
   lastErrorAt: number | null;
   /** When the background check last ran (about every 15 minutes). */
   lastCheckAt: number | null;
+  /** The last heartbeat the hub accepted, and what it said (core/health.ts heartbeatDigest). */
+  heartbeatAt: number | null;
+  heartbeatDigest: string | null;
   lastFix: Fix | null;
   placesSyncedAt: number | null;
   /** The last hub alert number this phone has seen (null: not fetched yet). */
@@ -72,6 +75,8 @@ export const INITIAL: Data = {
   lastErrorCode: null,
   lastErrorAt: null,
   lastCheckAt: null,
+  heartbeatAt: null,
+  heartbeatDigest: null,
   lastFix: null,
   placesSyncedAt: null,
   noticeCursor: null,

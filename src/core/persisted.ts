@@ -80,6 +80,8 @@ const CHECKS: Record<string, (v: unknown) => unknown> = {
     v === null || (str(v, 20) && /^[a-z_0-9]+$/.test(v as string)) ? v : undefined,
   lastErrorAt: (v) => (v === null || num(v) ? v : undefined),
   lastCheckAt: (v) => (v === null || num(v) ? v : undefined),
+  heartbeatAt: (v) => (v === null || num(v) ? v : undefined),
+  heartbeatDigest: (v) => (v === null || str(v, 2000) ? v : undefined),
   lastFix: (v) =>
     v === null ||
     (isObj(v) &&

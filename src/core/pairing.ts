@@ -22,6 +22,8 @@ export type PairingData = {
   hubDownAlertedAt: number | null;
   lastErrorCode: ErrorCode | null;
   lastErrorAt: number | null;
+  heartbeatAt: number | null;
+  heartbeatDigest: string | null;
 };
 
 /** The fields to reset on disconnect, on a revoked token, and on every new pairing. */
@@ -39,8 +41,11 @@ export function clearedPairingData(): PairingData {
     noticesCheckedAt: null,
     hubOkAt: null,
     hubDownAlertedAt: null,
+    // the new pairing hears this phone's health straight away
     lastErrorCode: null,
     lastErrorAt: null,
+    heartbeatAt: null,
+    heartbeatDigest: null,
   };
 }
 
