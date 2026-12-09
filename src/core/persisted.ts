@@ -57,13 +57,29 @@ const CHECKS: Record<string, (v: unknown) => unknown> = {
     for (const [k, t] of Object.entries(v.inside)) if (num(t)) inside[k] = t as number;
     return { inside, registeredAt: num(v.registeredAt) ? v.registeredAt : null };
   },
-  registeredKey: (v) => (v === null || typeof v === 'string' ? v : undefined),
+  // registeredKey (up to 0.3.4) is left out: the first check after the update registers again.
+  geoReg: (v) =>
+    v === null ||
+    (isObj(v) &&
+      typeof v.key === 'string' &&
+      num(v.count) &&
+      num(v.at) &&
+      (v.bootCount === null || num(v.bootCount)) &&
+      (v.appUpdatedAt === null || num(v.appUpdatedAt)))
+      ? v
+      : undefined,
+  geoLostAt: (v) => (v === null || num(v) ? v : undefined),
+  lastEventAt: (v) => (v === null || num(v) ? v : undefined),
   outbox: (v) =>
     Array.isArray(v) ? v.map(cleanPing).filter((p): p is Ping => p !== null) : undefined,
   failures: (v) => (num(v) && (v as number) >= 0 ? v : undefined),
   nextTryAt: (v) => (num(v) ? v : undefined),
   lastSentAt: (v) => (v === null || num(v) ? v : undefined),
   lastError: (v) => (v === null || str(v) ? v : undefined),
+  lastErrorCode: (v) =>
+    v === null || (str(v, 20) && /^[a-z_0-9]+$/.test(v as string)) ? v : undefined,
+  lastErrorAt: (v) => (v === null || num(v) ? v : undefined),
+  lastCheckAt: (v) => (v === null || num(v) ? v : undefined),
   lastFix: (v) =>
     v === null ||
     (isObj(v) &&

@@ -12,9 +12,19 @@ export const MAX_AGE_MS = 14 * 86_400_000;
 /** Pings per request. */
 export const BATCH = 50;
 
-/** Adds a ping, dropping the oldest when full and anything too old. */
+/** The same arrive/leave reported twice (Android re-ran the job): same kind, place and time. */
+export const samePing = (a: Ping, b: Ping) =>
+  a.kind === b.kind && a.placeId === b.placeId && a.at === b.at;
+
+/**
+ * Adds a ping, dropping the oldest when full and anything too old. A repeat
+ * (same id, or same kind, place and time) replaces the queued copy. Kept
+ * oldest first, so the hub sees them in the order they happened.
+ */
 export function enqueue(outbox: Ping[], ping: Ping, now: number): Ping[] {
-  const fresh = outbox.filter((p) => now - p.at <= MAX_AGE_MS && p.id !== ping.id);
+  const fresh = outbox.filter(
+    (p) => now - p.at <= MAX_AGE_MS && p.id !== ping.id && !samePing(p, ping),
+  );
   const next = [...fresh, ping].sort((a, b) => a.at - b.at);
   return next.length > MAX_OUTBOX ? next.slice(next.length - MAX_OUTBOX) : next;
 }

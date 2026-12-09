@@ -5,6 +5,7 @@ import { flushOutbox } from '@/hub/sync';
 import { checkNotices } from '@/notify/check';
 import { livePlaces, loaded, useApp, type Fix } from '@/store/app';
 
+import { deviceReadings } from './device';
 import { currentFix, recentFix } from './native';
 
 /** Events are handled one after another, so a quick leave-then-return stays in order. */
@@ -29,11 +30,16 @@ export function handleGeoEvent(event: GeoEvent): Promise<void> {
 
 async function handleOne(event: GeoEvent): Promise<void> {
   await loaded();
+  useApp.getState().patch({ lastEventAt: event.at });
   const s = useApp.getState();
   if (!s.tracking) return;
   const places = livePlaces(s.places);
+  // After a restart the places are registered again natively (modules/hub-device), not from here:
+  // Android's "you're inside" right after that is catch-up too, so count that registration as well.
+  const restoredAt = deviceReadings()?.native.restoreAt ?? null;
+  const registeredAt = Math.max(s.geo.registeredAt ?? 0, restoredAt ?? 0) || null;
   const result = applyEvent(
-    s.geo,
+    { ...s.geo, registeredAt },
     event,
     places.map((p) => p.id),
   );

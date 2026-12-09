@@ -1,0 +1,6 @@
+{
+  "name": "hub-device",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phone health readings and a boot-time geofence restore for Salvato Hub (local Expo module, Android only)."
+}

@@ -7,6 +7,7 @@
  * phone's own settings and stay. Pure, so it's tested.
  */
 import { EMPTY_GEO_STATE, type GeoState, type Ping } from './engine';
+import type { ErrorCode } from './health';
 
 export type PairingData = {
   outbox: Ping[];
@@ -19,6 +20,8 @@ export type PairingData = {
   noticesCheckedAt: number | null;
   hubOkAt: number | null;
   hubDownAlertedAt: number | null;
+  lastErrorCode: ErrorCode | null;
+  lastErrorAt: number | null;
 };
 
 /** The fields to reset on disconnect, on a revoked token, and on every new pairing. */
@@ -36,6 +39,8 @@ export function clearedPairingData(): PairingData {
     noticesCheckedAt: null,
     hubOkAt: null,
     hubDownAlertedAt: null,
+    lastErrorCode: null,
+    lastErrorAt: null,
   };
 }
 
