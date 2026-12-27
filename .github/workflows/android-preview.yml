@@ -100,6 +100,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           # The runner passes each line to sh on its own, so every check is one line.
+          # Card titles are styled uppercase, and Android reports them that way since React Native 0.88.2: match any case.
           script: |
             adb install -r salvato-hub-${{ github.run_number }}.apk
             adb logcat -c
@@ -111,7 +112,7 @@ jobs:
             sleep 8
             adb logcat -d -b crash | head -80
             adb shell pidof com.salvatohub.app || (echo "::error::The app crashed opening Notifications (crash log above)" && exit 1)
-            adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb shell cat /sdcard/ui.xml | grep -q "Hub alerts" || (echo "::error::The Notifications screen did not show" && adb shell cat /sdcard/ui.xml | head -c 3000 && exit 1)
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null && adb shell cat /sdcard/ui.xml | grep -qi "Hub alerts" || (echo "::error::The Notifications screen did not show (text on screen below)" && adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' ; exit 1)
 
   publish:
     needs: launch-test
