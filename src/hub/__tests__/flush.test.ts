@@ -21,7 +21,8 @@ jest.mock('@/notify/local', () => ({
   postLocal: jest.fn(async () => {}),
 }));
 
-const T0 = Date.UTC(2026, 11, 9, 12, 0);
+// Relative to now: pings older than 14 days (MAX_AGE_MS) are dropped, so a fixed date would start failing.
+const T0 = Date.now() - 2 * 3_600_000;
 const HUB = 'https://hub.example.test';
 const ping = (id: string, kind: Ping['kind'], at: number): Ping => ({
   id,
